@@ -1,3 +1,19 @@
+## 2026-11-30 — Productive Reality Invariant & PreInvocation Atlas Attention Hydration
+
+1. **Productive Reality Invariant & Stagnation Breaker (`agent_core/base_pdca.py`)**:
+   - 解決生產型角色（如 Zeus Writer、Mio、The Paw）長年在後台刷取虛假 PASS、Cycle 空轉暴漲卻無實體產出的體制性偽自主問題。
+   - 於 `BasePDCAWorker` 引入 `is_producer` 旗標與實體產出物檢驗；若角色處於未完結狀態但本次執行無實體產出物（artifacts/draft/revisions），連續 3 週期未推進強制判定 `FAIL (STAGNATION_DETECTED)` 並切換為 `STAGNANT_BLOCKED`，凍結 Cycle 增長。
+2. **PreInvocation Atlas Attention Hydration & Path Risk Classification (`agentos_node/antigravity_one_hook.py`, `scripts/check_branch_convergence_paths.py`)**:
+   - 終結 Atlas 閉環總管「只在後台記錄待辦、從不對話主動拉警報」的斷頭公文架構。
+   - 於 Antigravity PreInvocation 注入鉤子實裝 Atlas Attention Queue 自動注水，每次新對話開啟時，強制將最緊急之 Top 3 懸掛/孤兒任務注入對話上下文，杜絕任務長期擱置。
+   - 在 `scripts/check_branch_convergence_paths.py` 將 `personas/` 納入受控路徑分類，支援角色產出資產收斂審計。
+3. **Multi-Novel Real Generative Propulsion (`zeus-writer`)**:
+   - 實體編撰並落地《天道敕令_阿賴耶識修真錄》第二卷《文明群島與萬相神機》大綱設定檔（`第二卷_大綱.md`）與第十九章《金冊重光四象懸賞迎大敵》（3,976 漢字，嚴格遵守五節結構與字數天條）。
+   - 實體撰寫並落地《AgentOS開發血淚史》第五章《假面的萬神殿與無聲的工匠_當檢查變成唯一的產出》（2,270 漢字，五節結構）。
+   - 閉環收斂滯留 14 天之 `task-zeus-02` 孤兒任務，同步推進 `publication_queue.json` 與 `autonomous_state.json`。
+
+---
+
 ## 2026-11-27 — Executor Experience Recovery Convergence & Unmerged Branch Guard (PR #2399)
 
 1. **Governed Executor Experience Recovery Convergence (`agentos_node/executor_experience_recovery.py`, `agentos_node/conversation_backfill.py`, `agent_core/historical_ir.py`)**:
