@@ -212,18 +212,28 @@ def _load_atlas_avatar(data_root: Path) -> dict[str, Any]:
         except Exception:
             pass
 
+    attention_queue_file = Path(data_root) / "atlas" / "attention_queue.json"
+    top_attention_items = []
+    if attention_queue_file.is_file():
+        try:
+            att_data = json.loads(attention_queue_file.read_text(encoding="utf-8"))
+            top_attention_items = att_data.get("top_attention_items", [])[:3]
+        except Exception:
+            top_attention_items = []
+
     return {
         "role_id": "system.atlas",
         "avatar_mode": "atlas_fork_readonly_snapshot",
         "mission": mission,
         "pitfalls_guardrails_path": str(pitfalls_file),
         "pitfalls_guardrails": pitfalls_excerpt,
+        "top_attention_items": top_attention_items,
         "experience_return_inbox": str(atlas_dir / "inbox"),
         "governance_index_path": str(Path(data_root) / "knowledge" / "GOVERNANCE_INDEX.md"),
         "self_awakening_rule": (
             "本對話為 Atlas 唯讀分靈體 (Fork Snapshot)，禁止多對話直接覆寫本體記憶；"
             "若發現新架構缺陷、用戶糾正或論文成長證據，請以 Append-Only 投遞卡片至 experience_return_inbox，"
-            "由 Atlas 本體統一去重回歸吸收。"
+            "由 Atlas 本體統一去重回歸吸收；若存在 top_attention_items 且尚未指派，優先回報並防範對話孤兒。"
         ),
     }
 
