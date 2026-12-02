@@ -29,7 +29,7 @@ DEFAULT_DATA_ROOT = Path(os.environ.get("AGENT_DATA_ROOT", "/home/ubuntu/agent-d
 DEFAULT_DIST_DIR = Path("/home/ubuntu/zeus-writer/website/dist")
 DEFAULT_BASE_URL = "https://studio.milkcat.org"
 PRODUCT_PACKAGE_FILENAME = "mio-ai-autonomy-starter-kit-v1.zip"
-STARTER_KIT_TEMPLATE_DIR = ROOT / "templates" / "mio_starter_kit"
+STARTER_KIT_TEMPLATE_DIR = ROOT / "examples" / "mio_starter_kit"
 
 _ITEM_HEADER_RE = re.compile(r"^\*\*\d+\.\s+\[([^\]]+)\]\((https?://[^)\s]+)\)\*\*\s*$")
 _TIME_RE = re.compile(r"\*\*生成時間\*\*[：:]\s*([0-9]{4}-[0-9]{2}-[0-9]{2}(?:\s+[0-9]{2}:[0-9]{2}:[0-9]{2})?)")
@@ -229,7 +229,7 @@ def build_mio_commerce_site(
     # 1. 寫出 100% 原創免費實戰檢核清單
     _write_public_file(free_sample_path, _build_free_checklist_md(shop_url, home_url))
 
-    # 2. 打包 100% 原創可執行工具包 ZIP（來自 templates/mio_starter_kit 共 11 份實體檔）
+    # 2. 打包 100% 原創可執行工具包 ZIP（來自 examples/mio_starter_kit 共 11 份實體檔）
     kit_files = _collect_starter_kit_files(STARTER_KIT_TEMPLATE_DIR)
     package_path = commerce_dir / "packages" / PRODUCT_PACKAGE_FILENAME
     package_path.parent.mkdir(parents=True, exist_ok=True)

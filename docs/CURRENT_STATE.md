@@ -2860,7 +2860,7 @@ Closed the autonomous traffic loop in `scripts/mio_commerce_manager.py`:
 
 ### 2026-12-02 — Mio Starter Kit v2 (11-File Runnable Engineering Pack & Amount Guard)
 
-Upgraded `mio-ai-autonomy-starter-kit-v1.zip` from static markdown snippets to a full zero-dependency runnable engineering suite at `templates/mio_starter_kit/` priced at `$5 USD / NT$160`:
+Upgraded `mio-ai-autonomy-starter-kit-v1.zip` from static markdown snippets to a full zero-dependency runnable engineering suite at `examples/mio_starter_kit/` priced at `$5 USD / NT$160`:
 
 - **11-File Verified Bundle**: Includes standalone `webhook_fulfillment_server.py`, `stagnation_breaker.py`, `nginx_funnel_reporter.py`, `threads_oauth_refresher.py`, buyer-runnable `tests/test_starter_kit.py`, Nginx/systemd/env deployment configs, and PDCA producer contracts built dynamically by `scripts/build_mio_commerce_site.py`.
 - **Minimum Fulfillment Amount Guard**: Added `DEFAULT_MIN_FULFILL_AMOUNT_USD = 4.5` (`MIO_MIN_FULFILL_AMOUNT_USD`) to `scripts/mio_commerce_fulfillment.py` so sub-threshold coffee tips (`$1`) return `ignored` (`below_minimum_fulfill_amount`) without issuing kit download tokens.
