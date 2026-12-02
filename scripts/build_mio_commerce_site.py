@@ -229,7 +229,7 @@ def build_mio_commerce_site(
     # 1. 寫出 100% 原創免費實戰檢核清單
     _write_public_file(free_sample_path, _build_free_checklist_md(shop_url, home_url))
 
-    # 2. 打包 100% 原創可執行工具包 ZIP（來自 examples/mio_starter_kit 共 11 份實體檔）
+    # 2. 打包 100% 原創可執行工具包 ZIP（來自 examples/mio_starter_kit 共 17 份實體檔）
     kit_files = _collect_starter_kit_files(STARTER_KIT_TEMPLATE_DIR)
     package_path = commerce_dir / "packages" / PRODUCT_PACKAGE_FILENAME
     package_path.parent.mkdir(parents=True, exist_ok=True)
@@ -246,6 +246,9 @@ def build_mio_commerce_site(
     for prod in catalog.get("products") or []:
         if isinstance(prod, dict) and prod.get("id") == "mio-ai-autonomy-starter-kit-v1":
             paid_price = f"${float(prod.get('price_usd') or 5):.0f} USD / NT${int(prod.get('price_twd') or 160)}"
+            product_checkout_url = str(prod.get("checkout_url") or "").strip()
+            if product_checkout_url:
+                checkout_url = product_checkout_url
 
     # 真實漏斗數據呈現（無資料時誠實標示，絕不造假）
     if funnel:
@@ -365,7 +368,7 @@ def build_mio_commerce_site(
         "structured_data": {
             "@context": "https://schema.org",
             "@type": "Product",
-            "name": "Clone 你的自主 Threads AI 角色：澪 Persona IR（Gen-0）種子＋開箱即跑工程箱 v2.1",
+            "name": "Clone 你的自主 Threads AI 角色：澪 Persona IR（Gen-0）種子＋開箱即跑工程箱 v2.2",
             "description": f"含 {files_count} 份零外部依賴檔案：澪去敏 Gen-0 Persona IR 種子、一鍵 Clone CLI、自主 Threads 發文與 IR 演化引擎、自動發貨伺服器與 unittest 驗證套件。",
             "url": shop_url,
         },

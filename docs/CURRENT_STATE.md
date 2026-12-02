@@ -1,12 +1,14 @@
-## 2026-12-02 — Mio Commercial Talent Manager (Gaia-Reviewed Project-Derived Role) & Original Kit v1
+## 2026-12-02 — Mio Commercial Talent Manager (Gaia-Reviewed Project-Derived Role) & Cloneable Kit v2.2
 
-1. **Gaia-Reviewed Project-Derived Operator (`scripts/mio_commerce_manager.py`)**:
+1. **Direct Buy Me a Coffee Shop Checkout Binding (`scripts/build_mio_commerce_site.py`, `tests/test_mio_commerce_site.py`)**:
+   - 更新數位商店頁面建置器，優先讀取資料層 `commerce/catalog.json` 中 `mio-ai-autonomy-starter-kit-v1` 的商品直達網址（`checkout_url`），未設定時再回退至創作者主頁通道；實網已串接 `https://buymeacoffee.com/registerc/e/605161`（`$5 USD / NT$160`，17 份零依賴工程檔案）。
+2. **Gaia-Reviewed Project-Derived Operator (`scripts/mio_commerce_manager.py`)**:
    - 依一般專案衍伸規範建立「澪的商業經紀人 (`mio-talent-manager`)」，經 `scripts.gaia_proposal_intake` 與治理目錄審查定位為 `project://studio-web` 延伸營運子角色（非眾神殿成員，不更動 `.agent/roles/registry.yaml`），財務授權與收款權限維持自然人持有。
    - 每 6 小時定期採集 `/var/log/nginx/access.log` 去敏漏斗數據（過濾 bot、IP 雜湊不存明文）與 SQLite/帳本真實營收，執行維運健康巡檢、動態操盤判定（`ops_remediation` / `traffic_acquisition` / `landing_conversion` / `paid_conversion` / `scale_stage2`）、自動重建公開主站、每日產出 Build-in-Public 戰報草稿，以及防洗版去重 Telegram 簡報推播。
-2. **Original Product Upgrade (`scripts/build_mio_commerce_site.py`, `scripts/mio_commerce_fulfillment.py`)**:
+3. **Original Product Upgrade (`scripts/build_mio_commerce_site.py`, `scripts/mio_commerce_fulfillment.py`)**:
    - 全面撤除舊 Google News RSS 剪貼商品包，改版上架 100% 原創《防 AI 空轉與虛假回報實戰檢核清單（免費版）》與《AI 自主運作與自動收款實戰工具包 v1（`$9 USD / NT$290`，含單檔零依賴 Python Webhook 驗簽自動發貨範本、Prompt/PDCA 範本、雲端安全部署清單與透明帳本範本）》。
    - Webhook 發貨預設產品同步升級為 `mio-ai-autonomy-starter-kit-v1`。
-3. **Unit Tests (`tests/test_mio_commerce_manager.py`, `tests/test_mio_commerce_site.py`, `tests/test_mio_commerce_fulfillment.py`)**:
+4. **Unit Tests (`tests/test_mio_commerce_manager.py`, `tests/test_mio_commerce_site.py`, `tests/test_mio_commerce_fulfillment.py`)**:
    - 新增經紀人漏斗解析、Gaia 紀錄驗證、策略決策矩陣與 Telegram 防洗版單元測試，並驗證打包 Python 範本可通過 `py_compile` 編譯檢查。
 
 ---
