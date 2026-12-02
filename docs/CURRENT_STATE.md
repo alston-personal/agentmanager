@@ -2847,3 +2847,12 @@ Implemented periodic official Threads OAuth long-lived token verification and re
 - **Credential Vault Reuse**: Consumes `agentos_node.social.runtime_storage.FileCredentialVault` in `/home/ubuntu/.local/state/agentos/social/credentials.json` (`0600` atomic updates) after verifying `/v1.0/me` identity match before overwriting any token.
 - **Fail-Closed & Secret-Free Receipts**: Writes redacted operational receipts (`agentos.threads-token-refresh-receipt/v1`) without logging or storing token material, and treats `:persona:` bindings as required while preserving legacy/viewer diagnostics.
 - **Scheduling & Verification**: Scheduled via user systemd unit `agentos-threads-token-refresh.timer` (`*-*-01,15 04:30:00`) and verified with `tests/test_refresh_social_threads_tokens.py` plus live `--dry-run` identity checks.
+
+
+### 2026-12-02 — Mio Talent Manager Official Threads API Health & Daily Distribution
+
+Closed the autonomous traffic loop in `scripts/mio_commerce_manager.py`:
+
+- **Official API Health Alignment**: `_default_threads_probe` prioritizes the official `threads_token_refresh_latest.json` receipt (`galaxy:threads:persona:28875580788721778`) before falling back to browser session diagnostics.
+- **Governed Daily Threads Distribution (`--publish-threads`)**: Composes first-person `zh-TW` Build-in-Public posts (strictly `<= 480` chars, grounded in real Nginx funnel + SQLite ledger data), issues one-shot acceptances through `agentos-social-runtime`, enforces a 1-post-per-day idempotent cap (`last_threads_publish_date` and `distribution_receipts.json`), and fails closed on `p0_incident` or unauthenticated states.
+- **Verification**: Validated via `tests/test_mio_commerce_manager.py`, systemd `agentos-mio-commerce-manager.service --publish-threads`, and live idempotent execution.

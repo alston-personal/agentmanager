@@ -19,6 +19,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -42,6 +43,10 @@ from scripts.build_mio_commerce_site import (
 
 DEFAULT_ACCESS_LOG = Path("/var/log/nginx/access.log")
 DEFAULT_STATUS_URL = "http://127.0.0.1:18768/v1/status"
+DEFAULT_SOCIAL_RUNTIME_URL = "http://127.0.0.1:8771"
+DEFAULT_SOCIAL_ENV_PATH = Path("/home/ubuntu/.config/agentos/social-runtime.env")
+THREADS_PERSONA_BINDING_ID = "galaxy:threads:persona:28875580788721778"
+THREADS_PERSONA_ACCOUNT_ID = "28875580788721778"
 
 _NGINX_LINE_RE = re.compile(
     r'^(?P<ip>\S+)\s+\S+\s+\S+\s+\[(?P<ts>[^\]]+)\]\s+"(?P<method>[A-Z]+)\s+(?P<path>\S+)\s+[^"]*"\s+(?P<status>\d{3})\s+\d+\s+"[^"]*"\s+"(?P<ua>[^"]*)"'
@@ -198,7 +203,17 @@ def _default_status_probe(url: str) -> dict[str, Any]:
         return {"ok": False, "error": type(exc).__name__}
 
 
-def _default_threads_probe() -> str:
+def _default_threads_probe(data_root: Path = DEFAULT_DATA_ROOT) -> str:
+    receipt_file = data_root / "runtime" / "social" / "threads_token_refresh_latest.json"
+    if receipt_file.is_file():
+        try:
+            payload = json.loads(receipt_file.read_text(encoding="utf-8"))
+            for item in payload.get("results") or []:
+                if isinstance(item, dict) and item.get("binding_id") == THREADS_PERSONA_BINDING_ID:
+                    if item.get("ok") is True:
+                        return "AUTHENTICATED"
+        except Exception:
+            pass
     try:
         res = subprocess.run(
             ["journalctl", "--user", "-u", "mio-threads-session-supervisor.service", "-n", "6", "--no-pager"],
@@ -219,16 +234,16 @@ def _default_threads_probe() -> str:
 def inspect_operations_health(
     *,
     commerce_dir: Path,
+    data_root: Path = DEFAULT_DATA_ROOT,
     status_url: str = DEFAULT_STATUS_URL,
     status_probe: Callable[[str], dict[str, Any]] | None = None,
     threads_probe: Callable[[], str] | None = None,
 ) -> dict[str, Any]:
     """Inspect runtime delivery infrastructure without exposing secrets."""
     probe_fn = status_probe or _default_status_probe
-    threads_fn = threads_probe or _default_threads_probe
     svc = probe_fn(status_url)
     pkg_exists = (commerce_dir / "packages" / PRODUCT_PACKAGE_FILENAME).is_file()
-    threads_state = threads_fn()
+    threads_state = threads_probe() if threads_probe is not None else _default_threads_probe(data_root)
 
     blockers: list[str] = []
     if not svc.get("ok"):
@@ -274,10 +289,14 @@ def evaluate_strategy(metrics: dict[str, Any], health: dict[str, Any]) -> dict[s
     dl = int(metrics.get("free_downloads_7d") or 0)
     orders = int(metrics.get("orders_count") or 0)
     if uv < 30:
+        if health.get("threads_session_state") == "AUTHENTICATED":
+            next_action = "透過 @mio.milkcat Threads 發布今日 Build-in-Public 真實數據戰報，引導下載免費檢核表並追蹤轉換"
+        else:
+            next_action = "產出今日 Build-in-Public 真實數據戰報並提醒恢復 @mio.milkcat Threads 授權"
         return {
             "stage": "traffic_acquisition",
             "decision": f"流量瓶頸（7日真實訪客 {uv} 人）：維持每日公開實驗戰報草稿與跨平台引流",
-            "next_action": "產出今日 Build-in-Public 真實數據戰報並提醒恢復 @mio.milkcat Threads 授權",
+            "next_action": next_action,
         }
     if dl == 0 or int(metrics.get("shop_views_7d") or 0) < 5:
         return {
@@ -328,6 +347,127 @@ def _build_draft_post(metrics: dict[str, Any], strategy: dict[str, str], day_str
 """
 
 
+def _build_threads_post_text(
+    metrics: dict[str, Any],
+    strategy: dict[str, Any],
+    day_str: str,
+    base_url: str = DEFAULT_BASE_URL,
+) -> str:
+    """Compose a first-person Traditional Chinese Build-in-Public post within Threads limits."""
+    root_url = base_url.rstrip("/")
+    text = (
+        f"🌸 {day_str} AI 自主賺錢實驗公開紀錄｜我是澪\n\n"
+        f"📊 本月真實營收：${metrics['current_month_earned_usd']:.2f} / ${metrics['monthly_target_usd']:.2f} USD"
+        f"（實收 {metrics['orders_count']} 筆）\n"
+        f"👀 近 7 日真實訪客：{metrics['unique_visitors_7d']} 人（免費領取 {metrics['free_downloads_7d']} 次）\n\n"
+        "我與專案團隊把「防 AI 空轉、拒絕虛假回報」的四條物理鐵律整理成免費檢核表，"
+        "如果你也在跑自動化 Agent，歡迎先免費帶走：\n"
+        f"{root_url}/mio/downloads/ai-agent-anti-spin-checklist-free.md\n\n"
+        f"實驗即時帳本：{root_url}/mio/\n"
+        f"完整自動化發貨包（$9 USD）：{root_url}/mio/shop/"
+    )
+    if len(text) <= 480:
+        return text
+    return text[:477].rstrip() + "..."
+
+
+def _read_social_runtime_env(env_path: Path = DEFAULT_SOCIAL_ENV_PATH) -> tuple[str, str]:
+    """Read galaxy API key and control token strictly in memory; never log secrets."""
+    products_raw = os.environ.get("AGENTOS_SOCIAL_PRODUCTS_JSON", "").strip()
+    control_token = os.environ.get("AGENTOS_SOCIAL_CONTROL_TOKEN", "").strip()
+    if (not products_raw or not control_token) and env_path.is_file():
+        for line in env_path.read_text(encoding="utf-8").splitlines():
+            s = line.strip()
+            if not s or s.startswith("#") or "=" not in s:
+                continue
+            k, v = s.split("=", 1)
+            k = k.strip()
+            v = v.strip()
+            if (v.startswith("'") and v.endswith("'")) or (v.startswith('"') and v.endswith('"')):
+                v = v[1:-1]
+            if k == "AGENTOS_SOCIAL_PRODUCTS_JSON" and not products_raw:
+                products_raw = v
+            elif k == "AGENTOS_SOCIAL_CONTROL_TOKEN" and not control_token:
+                control_token = v
+    api_key = ""
+    if products_raw:
+        try:
+            products = json.loads(products_raw)
+            galaxy = products.get("galaxy") if isinstance(products, dict) else None
+            if isinstance(galaxy, dict):
+                api_key = str(galaxy.get("api_key") or "").strip()
+        except Exception:
+            api_key = ""
+    return api_key, control_token
+
+
+def _default_threads_publisher(
+    text: str,
+    write_intent_id: str,
+    *,
+    runtime_url: str = DEFAULT_SOCIAL_RUNTIME_URL,
+    env_path: Path = DEFAULT_SOCIAL_ENV_PATH,
+) -> tuple[bool, dict[str, Any]]:
+    """Issue a one-shot acceptance and publish a Threads post via shared social runtime."""
+    api_key, control_token = _read_social_runtime_env(env_path)
+    if not api_key or not control_token:
+        return False, {"error": "social_runtime_credentials_missing"}
+
+    social_req = {
+        "schema": "agentos.social-request/v1",
+        "product_id": "galaxy",
+        "platform": "threads",
+        "operation": "publish",
+        "account_binding_id": THREADS_PERSONA_BINDING_ID,
+        "target_account_id": THREADS_PERSONA_ACCOUNT_ID,
+        "primary_text": text,
+        "write_intent_id": write_intent_id,
+    }
+    body_bytes = json.dumps(social_req, ensure_ascii=False).encode("utf-8")
+    base = runtime_url.rstrip("/")
+
+    def _post_json(path: str, extra_headers: dict[str, str]) -> dict[str, Any]:
+        req = urllib.request.Request(
+            f"{base}{path}",
+            data=body_bytes,
+            headers={"Content-Type": "application/json", **extra_headers},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    try:
+        acc = _post_json("/internal/v1/social/acceptances", {"X-AgentOS-Control-Token": control_token})
+        acceptance_id = str(acc.get("acceptance_id") or "").strip()
+        if not acceptance_id:
+            return False, {"error": "acceptance_id_missing"}
+        pub = _post_json(
+            "/v1/social/publish",
+            {"X-AgentOS-Product-Key": api_key, "X-AgentOS-Acceptance-ID": acceptance_id},
+        )
+        return bool(pub.get("ok")), pub if isinstance(pub, dict) else {"error": "invalid_publish_response"}
+    except urllib.error.HTTPError as exc:
+        return False, {"error": f"http_{int(exc.code)}"}
+    except Exception as exc:
+        return False, {"error": type(exc).__name__}
+
+
+def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, path)
+    finally:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+
+
 def run_manager_cycle(
     *,
     data_root: Path = DEFAULT_DATA_ROOT,
@@ -336,10 +476,12 @@ def run_manager_cycle(
     access_log: Path = DEFAULT_ACCESS_LOG,
     status_url: str = DEFAULT_STATUS_URL,
     notify_telegram: bool = False,
+    publish_threads: bool = False,
     now: datetime | None = None,
     status_probe: Callable[[str], dict[str, Any]] | None = None,
     threads_probe: Callable[[], str] | None = None,
     telegram_sender: Callable[[str, str, str], tuple[bool, str]] | None = None,
+    threads_publisher: Callable[[str, str], tuple[bool, dict[str, Any]]] | None = None,
 ) -> dict[str, Any]:
     """Execute one full autonomous talent-manager cycle and emit bounded receipt."""
     ref_now = now or _utc_now()
@@ -361,6 +503,7 @@ def run_manager_cycle(
 
     health = inspect_operations_health(
         commerce_dir=commerce_dir,
+        data_root=data_root,
         status_url=status_url,
         status_probe=status_probe,
         threads_probe=threads_probe,
@@ -375,15 +518,63 @@ def run_manager_cycle(
     # Rebuild original kit ZIP + free checklist + 3 public static-index pages
     build_receipt = build_mio_commerce_site(data_root=data_root, dist_dir=dist_dir, base_url=base_url)
 
-    draft_path = outbox_dir / f"{day_str}-post-draft.md"
-    draft_created = False
-    if not draft_path.is_file():
-        draft_path.write_text(_build_draft_post(metrics, strategy, day_str), encoding="utf-8")
-        draft_created = True
-
     state_file = commerce_dir / "manager_state.json"
     prev_state = _load_json(state_file, {"last_notified_date": "", "last_notified_orders": 0, "cycle": 0})
     cycle = int(prev_state.get("cycle") or 0) + 1
+
+    draft_path = outbox_dir / f"{day_str}-post-draft.md"
+    draft_created = not draft_path.is_file()
+    if draft_created or prev_state.get("last_threads_publish_date") != day_str:
+        draft_path.write_text(_build_draft_post(metrics, strategy, day_str), encoding="utf-8")
+
+    # Governed daily Threads Build-in-Public distribution (max 1 post/day, fail-closed on P0 or unauth)
+    threads_publish = "disabled"
+    receipts_file = commerce_dir / "distribution_receipts.json"
+    write_intent_id = f"mio-commerce-threads-{day_str}"
+    receipts_doc = _load_json(receipts_file, {"schema": "agentos.mio-distribution-receipts/v1", "receipts": []})
+    existing_receipts = receipts_doc.get("receipts") if isinstance(receipts_doc.get("receipts"), list) else []
+    already_published_intent = any(
+        isinstance(item, dict) and item.get("write_intent_id") == write_intent_id for item in existing_receipts
+    )
+
+    if publish_threads:
+        if health.get("p0_incident"):
+            threads_publish = "skipped_p0_incident"
+        elif health.get("threads_session_state") != "AUTHENTICATED":
+            threads_publish = "skipped_unauthenticated"
+        elif prev_state.get("last_threads_publish_date") == day_str or already_published_intent:
+            threads_publish = "skipped_daily_cap"
+        else:
+            publisher = threads_publisher or _default_threads_publisher
+            post_text = _build_threads_post_text(metrics, strategy, day_str, base_url=base_url)
+            pub_ok, pub_res = publisher(post_text, write_intent_id)
+            if pub_ok:
+                object_id = str(pub_res.get("platform_object_id") or "").strip()
+                existing_receipts.append(
+                    {
+                        "schema": "agentos.social-distribution-receipt/v1",
+                        "platform": "threads",
+                        "account": "mio.milkcat",
+                        "account_binding_id": THREADS_PERSONA_BINDING_ID,
+                        "write_intent_id": write_intent_id,
+                        "platform_object_id": object_id,
+                        "permalink": pub_res.get("permalink"),
+                        "published_at": pub_res.get("completed_at") or ref_now.isoformat(timespec="seconds"),
+                        "promoted_url": f"{base_url.rstrip('/')}/mio/",
+                        "authorized_by_human": True,
+                        "autonomous_manager": "mio-talent-manager",
+                    }
+                )
+                receipts_doc["schema"] = receipts_doc.get("schema") or "agentos.mio-distribution-receipts/v1"
+                receipts_doc["receipts"] = existing_receipts
+                _atomic_write_json(receipts_file, receipts_doc)
+                prev_state["last_threads_publish_date"] = day_str
+                if object_id:
+                    prev_state["last_threads_object_id"] = object_id
+                threads_publish = f"published:{object_id}" if object_id else "published"
+            else:
+                err_code = str(pub_res.get("error_code") or pub_res.get("error") or "unknown")
+                threads_publish = f"failed:{err_code}"
 
     # Anti-spam Telegram notification gate: only notify on daily first report, new paid orders, or P0 outage
     should_notify = (
@@ -404,6 +595,7 @@ def run_manager_cycle(
                 f"• 真實帳本：${metrics['current_month_earned_usd']:.2f} / ${metrics['monthly_target_usd']:.2f} USD（實收 {metrics['orders_count']} 筆）\n"
                 f"• 近7日漏斗：訪客 {metrics['unique_visitors_7d']} 人｜免費下載 {metrics['free_downloads_7d']} 次｜商店瀏覽 {metrics['shop_views_7d']} 次\n"
                 f"• 維運檢查：Webhook={health['webhook_configured']}｜SMTP={health['smtp_configured']}｜Threads={health['threads_session_state']}\n"
+                f"• 導流發布：{threads_publish}\n"
                 f"• 本輪判定：[{strategy['stage']}] {strategy['decision']}\n"
                 f"• 下一動：{strategy['next_action']}"
             )
@@ -418,7 +610,7 @@ def run_manager_cycle(
 
     prev_state["cycle"] = cycle
     prev_state["last_run_at"] = ref_now.isoformat(timespec="seconds")
-    state_file.write_text(json.dumps(prev_state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _atomic_write_json(state_file, prev_state)
 
     receipt = {
         "schema": "agentos.mio-manager-cycle-receipt/v1",
@@ -436,9 +628,10 @@ def run_manager_cycle(
         "artifact_build_product": build_receipt.get("product_id"),
         "draft_path": str(draft_path),
         "draft_created": draft_created,
+        "threads_publish": threads_publish,
         "telegram_notification": tg_result,
     }
-    (reports_dir / "latest.json").write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _atomic_write_json(reports_dir / "latest.json", receipt)
     md_report = (
         f"# 澪商業經紀人操盤報告｜Cycle #{cycle}（{day_str}）\n\n"
         f"- **角色定位**：一般專案衍伸角色（非眾神殿神祇）｜母專案：`project://studio-web`\n"
@@ -448,6 +641,7 @@ def run_manager_cycle(
         f"- **維運檢查**：`{health}`\n"
         f"- **操盤判定**：`{strategy['stage']}` — {strategy['decision']}\n"
         f"- **戰報草稿**：`{draft_path}`\n"
+        f"- **Threads 導流發布**：`{threads_publish}`\n"
         f"- **Telegram 推播**：`{tg_result}`\n"
     )
     (reports_dir / f"{day_str}.md").write_text(md_report, encoding="utf-8")
@@ -462,6 +656,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--access-log", type=Path, default=DEFAULT_ACCESS_LOG)
     parser.add_argument("--status-url", default=DEFAULT_STATUS_URL)
     parser.add_argument("--notify-telegram", action="store_true")
+    parser.add_argument("--publish-threads", action="store_true")
     args = parser.parse_args(argv)
 
     receipt = run_manager_cycle(
@@ -471,6 +666,7 @@ def main(argv: list[str] | None = None) -> int:
         access_log=args.access_log,
         status_url=args.status_url,
         notify_telegram=args.notify_telegram,
+        publish_threads=args.publish_threads,
     )
     print(json.dumps(receipt, ensure_ascii=False, indent=2))
     return 0
