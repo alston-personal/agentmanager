@@ -205,6 +205,122 @@ class MioCommerceManagerTests(unittest.TestCase):
             self.assertEqual(r3["telegram_notification"], "sent")
             self.assertEqual(len(sent_tg), 2)
 
+    def test_official_threads_receipt_probe_and_daily_capped_distribution(self) -> None:
+        receipt_dir = self.data_root / "runtime" / "social"
+        receipt_dir.mkdir(parents=True, exist_ok=True)
+        (receipt_dir / "threads_token_refresh_latest.json").write_text(
+            json.dumps(
+                {
+                    "schema": "agentos.threads-token-refresh-receipt/v1",
+                    "ok": True,
+                    "results": [
+                        {
+                            "binding_id": "galaxy:threads:persona:28875580788721778",
+                            "ok": True,
+                            "status": "verified",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        # Preserve an existing IG cross-promotion receipt in distribution_receipts.json
+        (self.commerce_dir / "distribution_receipts.json").write_text(
+            json.dumps(
+                {
+                    "schema": "agentos.mio-distribution-receipts/v1",
+                    "receipts": [
+                        {
+                            "schema": "agentos.social-distribution-receipt/v1",
+                            "platform": "instagram",
+                            "account": "oursong_alstonhuang",
+                            "media_id": "ig-123",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        published_posts: list[tuple[str, str]] = []
+
+        def fake_pub(text: str, write_intent_id: str) -> tuple[bool, dict]:
+            published_posts.append((text, write_intent_id))
+            return True, {
+                "ok": True,
+                "platform_object_id": "threads-obj-999",
+                "completed_at": "2026-12-02T05:30:00Z",
+            }
+
+        now = datetime(2026, 12, 2, 5, 30, tzinfo=timezone.utc)
+        r1 = run_manager_cycle(
+            data_root=self.data_root,
+            dist_dir=self.dist_dir,
+            access_log=self.access_log,
+            publish_threads=True,
+            now=now,
+            status_probe=lambda _: {"ok": True, "webhook_configured": True, "smtp_configured": True},
+            threads_publisher=fake_pub,
+        )
+        self.assertEqual(r1["health"]["threads_session_state"], "AUTHENTICATED")
+        self.assertEqual(r1["health"]["blockers"], [])
+        self.assertEqual(r1["threads_publish"], "published:threads-obj-999")
+        self.assertEqual(len(published_posts), 1)
+        self.assertLessEqual(len(published_posts[0][0]), 500)
+        self.assertIn("四條物理鐵律整理成免費檢核表", published_posts[0][0])
+
+        saved_receipts = json.loads((self.commerce_dir / "distribution_receipts.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(saved_receipts["receipts"]), 2)
+        self.assertEqual(saved_receipts["receipts"][0]["media_id"], "ig-123")
+        self.assertEqual(saved_receipts["receipts"][1]["platform"], "threads")
+        self.assertEqual(saved_receipts["receipts"][1]["platform_object_id"], "threads-obj-999")
+
+        # Same-day second invocation must skip via daily cap (zero duplicate posts)
+        r2 = run_manager_cycle(
+            data_root=self.data_root,
+            dist_dir=self.dist_dir,
+            access_log=self.access_log,
+            publish_threads=True,
+            now=now,
+            status_probe=lambda _: {"ok": True, "webhook_configured": True, "smtp_configured": True},
+            threads_publisher=fake_pub,
+        )
+        self.assertEqual(r2["threads_publish"], "skipped_daily_cap")
+        self.assertEqual(len(published_posts), 1)
+
+    def test_threads_distribution_fail_closed_on_p0_or_unauth(self) -> None:
+        called: list[str] = []
+
+        def fake_pub(text: str, write_intent_id: str) -> tuple[bool, dict]:
+            called.append(write_intent_id)
+            return True, {"ok": True, "platform_object_id": "should-not-happen"}
+
+        now = datetime(2026, 12, 2, 5, 30, tzinfo=timezone.utc)
+        r_p0 = run_manager_cycle(
+            data_root=self.data_root,
+            dist_dir=self.dist_dir,
+            access_log=self.access_log,
+            publish_threads=True,
+            now=now,
+            status_probe=lambda _: {"ok": False, "webhook_configured": True, "smtp_configured": True},
+            threads_probe=lambda: "AUTHENTICATED",
+            threads_publisher=fake_pub,
+        )
+        self.assertEqual(r_p0["threads_publish"], "skipped_p0_incident")
+
+        r_unauth = run_manager_cycle(
+            data_root=self.data_root,
+            dist_dir=self.dist_dir,
+            access_log=self.access_log,
+            publish_threads=True,
+            now=now,
+            status_probe=lambda _: {"ok": True, "webhook_configured": True, "smtp_configured": True},
+            threads_probe=lambda: "LOGIN_REQUIRED",
+            threads_publisher=fake_pub,
+        )
+        self.assertEqual(r_unauth["threads_publish"], "skipped_unauthenticated")
+        self.assertEqual(called, [])
+
 
 if __name__ == "__main__":
     unittest.main()
