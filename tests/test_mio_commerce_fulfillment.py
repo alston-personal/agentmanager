@@ -64,17 +64,17 @@ class MioCommerceFulfillmentTests(unittest.TestCase):
             encoding="utf-8",
         )
 
-        zip_path = self.data_root / "personas" / "sunlake-milkcat" / "commerce" / "packages" / "mio-tw-slow-living-kit-v1.zip"
+        zip_path = self.data_root / "personas" / "sunlake-milkcat" / "commerce" / "packages" / "mio-ai-autonomy-starter-kit-v1.zip"
         (self.data_root / "personas" / "sunlake-milkcat" / "commerce" / "catalog.json").write_text(
             json.dumps(
                 {
                     "schema": "agentos.mio-commerce-catalog/v1",
                     "products": [
                         {
-                            "id": "mio-kit-tw-slow-living-v1",
+                            "id": "mio-ai-autonomy-starter-kit-v1",
                             "package_path": str(zip_path),
-                            "price_usd": 5.0,
-                            "price_twd": 150,
+                            "price_usd": 9.0,
+                            "price_twd": 290,
                         }
                     ],
                 },
@@ -222,16 +222,16 @@ class MioCommerceFulfillmentTests(unittest.TestCase):
         outside = self.root / "outside_secret.txt"
         outside.write_text("do-not-expose", encoding="utf-8")
         (self.data_root / "personas" / "sunlake-milkcat" / "commerce" / "catalog.json").write_text(
-            json.dumps({"products": [{"id": "mio-kit-tw-slow-living-v1", "package_path": str(outside)}]}),
+            json.dumps({"products": [{"id": "mio-ai-autonomy-starter-kit-v1", "package_path": str(outside)}]}),
             encoding="utf-8",
         )
-        raw = json.dumps({"type": "support.created", "data": {"id": "bmc-evt-9002", "amount": 5}}).encode("utf-8")
+        raw = json.dumps({"type": "support.created", "data": {"id": "bmc-evt-9002", "amount": 9}}).encode("utf-8")
         self._request("POST", "/v1/webhook/bmc", body=raw, headers={"X-Signature-Sha256": _sign(raw, self.secret)})
 
         with sqlite3.connect(self.service.db_path) as conn:
             conn.execute("UPDATE download_tokens SET expires_at = ?", (int(time.time()) + 3600,))
         # Direct call check: package resolution itself must return None for outside file
-        self.assertIsNone(self.service._resolve_allowed_package("mio-kit-tw-slow-living-v1"))
+        self.assertIsNone(self.service._resolve_allowed_package("mio-ai-autonomy-starter-kit-v1"))
 
 
 if __name__ == "__main__":
