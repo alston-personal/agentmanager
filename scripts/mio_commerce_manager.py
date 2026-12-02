@@ -329,7 +329,18 @@ def _send_telegram_message(bot_token: str, chat_id: str, text: str) -> tuple[boo
         return False, type(exc).__name__
 
 
-def _build_draft_post(metrics: dict[str, Any], strategy: dict[str, str], day_str: str) -> str:
+def _resolve_catalog_price_usd(commerce_dir: Path) -> float:
+    catalog = _load_json(commerce_dir / "catalog.json", {"products": []})
+    for prod in catalog.get("products") or []:
+        if isinstance(prod, dict) and prod.get("id") == "mio-ai-autonomy-starter-kit-v1":
+            try:
+                return float(prod.get("price_usd") or 5.0)
+            except (TypeError, ValueError):
+                return 5.0
+    return 5.0
+
+
+def _build_draft_post(metrics: dict[str, Any], strategy: dict[str, str], day_str: str, *, price_usd: float = 5.0) -> str:
     return f"""# {day_str} 澪的商業實驗公開戰報草稿（真實數據・零虛構）
 
 今天由我們專案衍伸的商業經紀人盤點真實伺服器數據，把今天的進度公開寫出來：
@@ -338,9 +349,9 @@ def _build_draft_post(metrics: dict[str, Any], strategy: dict[str, str], day_str
 👀 近 7 天網站真實訪客：{metrics['unique_visitors_7d']} 人（免費清單下載 {metrics['free_downloads_7d']} 次）
 🧭 本輪操盤重點：{strategy['decision']}
 
-我們已經把原本不夠扎實的新聞剪貼撤下，換上我們自己實際驗證過的 100% 原創工程工具包：
+我們已經把原本不夠扎實的新聞剪貼撤下，換上我們自己實際驗證過的 100% 原創開箱即跑工具箱：
 - 免費版：防 AI 空轉與虛假回報四條物理鐵律檢核表
-- 完整包（$9 USD）：含零外部依賴的 Buy Me a Coffee Webhook 自動發貨單檔 Python 原始碼與雲端 Nginx 安全清單
+- 完整包（${price_usd:.0f} USD）：內含 11 份零外部依賴原始碼與 unittest 自測套件（Buy Me a Coffee Webhook 自動發貨＋防空轉模組＋Nginx 漏斗＋Threads 續期）
 
 實驗主頁與即時帳本：https://studio.milkcat.org/mio/
 數位商店頁：https://studio.milkcat.org/mio/shop/
@@ -352,6 +363,8 @@ def _build_threads_post_text(
     strategy: dict[str, Any],
     day_str: str,
     base_url: str = DEFAULT_BASE_URL,
+    *,
+    price_usd: float = 5.0,
 ) -> str:
     """Compose a first-person Traditional Chinese Build-in-Public post within Threads limits."""
     root_url = base_url.rstrip("/")
@@ -364,7 +377,7 @@ def _build_threads_post_text(
         "如果你也在跑自動化 Agent，歡迎先免費帶走：\n"
         f"{root_url}/mio/downloads/ai-agent-anti-spin-checklist-free.md\n\n"
         f"實驗即時帳本：{root_url}/mio/\n"
-        f"完整自動化發貨包（$9 USD）：{root_url}/mio/shop/"
+        f"11 檔開箱即跑自動化工具包（${price_usd:.0f} USD）：{root_url}/mio/shop/"
     )
     if len(text) <= 480:
         return text
@@ -522,10 +535,11 @@ def run_manager_cycle(
     prev_state = _load_json(state_file, {"last_notified_date": "", "last_notified_orders": 0, "cycle": 0})
     cycle = int(prev_state.get("cycle") or 0) + 1
 
+    price_usd = _resolve_catalog_price_usd(commerce_dir)
     draft_path = outbox_dir / f"{day_str}-post-draft.md"
     draft_created = not draft_path.is_file()
     if draft_created or prev_state.get("last_threads_publish_date") != day_str:
-        draft_path.write_text(_build_draft_post(metrics, strategy, day_str), encoding="utf-8")
+        draft_path.write_text(_build_draft_post(metrics, strategy, day_str, price_usd=price_usd), encoding="utf-8")
 
     # Governed daily Threads Build-in-Public distribution (max 1 post/day, fail-closed on P0 or unauth)
     threads_publish = "disabled"
@@ -546,7 +560,7 @@ def run_manager_cycle(
             threads_publish = "skipped_daily_cap"
         else:
             publisher = threads_publisher or _default_threads_publisher
-            post_text = _build_threads_post_text(metrics, strategy, day_str, base_url=base_url)
+            post_text = _build_threads_post_text(metrics, strategy, day_str, base_url=base_url, price_usd=price_usd)
             pub_ok, pub_res = publisher(post_text, write_intent_id)
             if pub_ok:
                 object_id = str(pub_res.get("platform_object_id") or "").strip()

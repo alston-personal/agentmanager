@@ -233,6 +233,28 @@ class MioCommerceFulfillmentTests(unittest.TestCase):
         # Direct call check: package resolution itself must return None for outside file
         self.assertIsNone(self.service._resolve_allowed_package("mio-ai-autonomy-starter-kit-v1"))
 
+    def test_below_minimum_amount_ignored_without_fulfillment(self) -> None:
+        small = {
+            "type": "support.created",
+            "data": {
+                "id": "bmc-evt-small-100",
+                "amount": 1.0,
+                "currency": "USD",
+                "supporter_email": "tip@example.org",
+            },
+        }
+        raw = json.dumps(small).encode("utf-8")
+        code, _, data = self._request("POST", "/v1/webhook/bmc", body=raw, headers={"X-Signature-Sha256": _sign(raw, self.secret)})
+        self.assertEqual(code, 200)
+        body = json.loads(data)
+        self.assertEqual(body["status"], "ignored")
+        self.assertEqual(body["reason"], "below_minimum_fulfill_amount")
+        self.assertEqual(len(self.sent_emails), 0)
+        st = self.service.get_status()
+        self.assertEqual(st["orders_count"], 0)
+        ledger = json.loads((self.data_root / "personas" / "sunlake-milkcat" / "revenue" / "ledger.json").read_text())
+        self.assertEqual(ledger["total_earned_usd"], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

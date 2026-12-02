@@ -1,0 +1,25 @@
+# 將下方 .service 與 .timer 放入 ~/.config/systemd/user/ 並執行：
+# systemctl --user daemon-reload && systemctl --user enable --now threads-token-refresh.timer
+
+# --- threads-token-refresh.service ---
+# [Unit]
+# Description=Threads OAuth Long-Lived Token Refresh
+# After=network-online.target
+#
+# [Service]
+# Type=oneshot
+# WorkingDirectory=/home/ubuntu/mio-starter-kit
+# ExecStart=/usr/bin/python3 src/threads_oauth_refresher.py --credential-path /home/ubuntu/.local/state/social/credentials.json --receipt-path /home/ubuntu/.local/state/social/refresh_latest.json
+# NoNewPrivileges=true
+
+# --- threads-token-refresh.timer ---
+[Unit]
+Description=Periodic Meta Threads OAuth Token Refresh Timer (Every 15 Days)
+
+[Timer]
+OnCalendar=*-*-01,15 04:30:00
+Persistent=true
+RandomizedDelaySec=600
+
+[Install]
+WantedBy=timers.target

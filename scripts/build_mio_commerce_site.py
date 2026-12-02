@@ -29,6 +29,7 @@ DEFAULT_DATA_ROOT = Path(os.environ.get("AGENT_DATA_ROOT", "/home/ubuntu/agent-d
 DEFAULT_DIST_DIR = Path("/home/ubuntu/zeus-writer/website/dist")
 DEFAULT_BASE_URL = "https://studio.milkcat.org"
 PRODUCT_PACKAGE_FILENAME = "mio-ai-autonomy-starter-kit-v1.zip"
+STARTER_KIT_TEMPLATE_DIR = ROOT / "examples" / "mio_starter_kit"
 
 _ITEM_HEADER_RE = re.compile(r"^\*\*\d+\.\s+\[([^\]]+)\]\((https?://[^)\s]+)\)\*\*\s*$")
 _TIME_RE = re.compile(r"\*\*生成時間\*\*[：:]\s*([0-9]{4}-[0-9]{2}-[0-9]{2}(?:\s+[0-9]{2}:[0-9]{2}:[0-9]{2})?)")
@@ -163,401 +164,19 @@ def _build_free_checklist_md(shop_url: str, home_url: str) -> str:
 """
 
 
-def _build_kit_file_01_prompts() -> str:
-    return """# 01｜防 AI 空轉與虛假回報：系統提示詞與 PDCA 交付契約範本
-
-## 1. 生產者 vs 審計者雙軌契約
-
-很多團隊把「審計邏輯」和「執行邏輯」混在同一個 Prompt 裡，導致模型永遠挑風險最低的「檢查」來做。請明確拆成兩種執行契約：
-
-### A. Producer（生產型代理契約）
-- 必須宣告本輪目標交付物（Artifact Path / Receipt Schema / External Side-Effect）。
-- 嚴禁回傳「已檢查現況無異常」作為完成依據。
-- 若實質產出為空，進入 `Stagnation Breaker`：累計三次無產出即凍結週期並觸發人工／上游告警。
-
-### B. Guardian（守衛／稽核型代理契約）
-- 權限嚴格為唯讀驗證（Read-Only Assurance），不可同時替自己核准通過。
-- 驗證指標必須針對真實外部可觀測結果（HTTP 狀態碼、檔案存在與 SHA-256、測試通過數）。
-
----
-
-## 2. 防止 AI 編造「已上線／已賺錢」的語言與資料柵欄
-
-在你的系統規則加入以下三條結構化約束：
-
-```yaml
-truth_provenance:
-  rule: "區分 declared（宣稱）、observed（實測觀測）、verified（有收據佐證）"
-  forbidden:
-    - "未讀取真實帳本不得宣稱營收"
-    - "未執行無 JS HTTP 探測不得宣稱網頁上線"
-    - "禁止將 mock 測試結果冒充線上生產成效"
-```
-
----
-
-## 3. 經紀人定期操盤 Prompt 模板（每 6 小時／每日一輪）
-
-```text
-你是商業與維運經紀人。本輪執行步驟如下（嚴禁跳過）：
-1. 讀取真實流量日誌與訂單帳本，禁止自行估算訪客數或營收。
-2. 檢查所有對外服務（Webhook 驗簽就緒度、SMTP 寄信設定、商品檔案完整性）。
-3. 依據「訪客數 / 免費轉換 / 付費成交 / 淨利」四指標決定本輪唯一優先 bottleneck：
-   - 服務未就緒 -> ops_remediation
-   - 訪客 < 20/週 -> traffic_acquisition（產出公開實驗貼文草稿）
-   - 有訪客但無付費 -> paid_conversion（檢視著陸頁與免費引流銜接）
-4. 將本輪決策與憑證寫入不可變報告檔，只在「每日首次日報」「P0 異常」或「新付費成交」時發送通知，避免無意義洗版。
-```
-"""
-
-
-def _build_kit_file_02_python_template() -> str:
-    # 必須保持為 100% 合法、零依賴、可通過 python3 -m py_compile 的通用單檔商業發貨引擎範本
-    return '''#!/usr/bin/env python3
-"""Standalone Digital Goods Webhook Fulfillment Server (Zero External Dependencies).
-
-Original template from: AI 自主運作與自動收款實戰工具包 v1 (Mio / AgentOS)
-Features:
-  - Fail-closed HMAC-SHA256 webhook verification (503 if secret unset, 401 if invalid)
-  - 256 KB max body guard (413)
-  - Parameterized SQLite idempotency by provider_event_id
-  - Time- and count-limited SHA-256 hashed download tokens with canonical boundary guard
-  - JSON revenue ledger update + SSL SMTP email notification
-
-Quick start:
-  export WEBHOOK_SECRET="your-signing-secret"
-  export PACKAGE_PATH="/path/to/your-product.zip"
-  export PUBLIC_BASE_URL="https://yourdomain.example"
-  python3 02_BuyMeACoffee_Webhook自動發貨單檔Python範本.py --host 127.0.0.1 --port 18800
-"""
-from __future__ import annotations
-
-import argparse
-import hashlib
-import hmac
-import json
-import os
-import re
-import secrets
-import smtplib
-import sqlite3
-import threading
-import time
-from datetime import datetime, timezone
-from email.message import EmailMessage
-from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
-from typing import Any
-from urllib.parse import urlparse
-
-MAX_BODY_BYTES = 262_144
-_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{20,128}$")
-
-
-def sha256_hex(data: bytes | str) -> str:
-    raw = data.encode("utf-8") if isinstance(data, str) else data
-    return hashlib.sha256(raw).hexdigest()
-
-
-def verify_hmac_sha256(raw_body: bytes, header_sig: str, secret: str) -> bool:
-    if not secret or not header_sig:
-        return False
-    sig = header_sig.strip()
-    if sig.lower().startswith("sha256="):
-        sig = sig.split("=", 1)[1].strip()
-    expected = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected.lower(), sig.lower())
-
-
-class FulfillmentApp:
-    def __init__(self, *, db_path: Path, package_path: Path, ledger_path: Path, secret: str, base_url: str) -> None:
-        self.db_path = db_path
-        self.package_path = package_path.resolve()
-        self.packages_root = self.package_path.parent.resolve()
-        self.ledger_path = ledger_path
-        self.secret = secret.strip()
-        self.base_url = base_url.rstrip("/")
-        self._lock = threading.Lock()
-        self._init_db()
-
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path, timeout=10.0)
-        conn.row_factory = sqlite3.Row
-        return conn
-
-    def _init_db(self) -> None:
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as conn:
-            conn.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS orders (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    event_id TEXT NOT NULL UNIQUE,
-                    amount REAL NOT NULL,
-                    currency TEXT NOT NULL,
-                    created_at TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS download_tokens (
-                    token_hash TEXT PRIMARY KEY,
-                    order_id INTEGER NOT NULL,
-                    expires_at INTEGER NOT NULL,
-                    max_downloads INTEGER NOT NULL,
-                    download_count INTEGER NOT NULL DEFAULT 0,
-                    FOREIGN KEY (order_id) REFERENCES orders(id)
-                );
-                """
-            )
-
-    def _send_delivery_email(self, recipient: str, download_url: str, amount: float, currency: str) -> None:
-        user = os.environ.get("SMTP_USER", "").strip()
-        password = os.environ.get("SMTP_PASS", "").strip()
-        host = os.environ.get("SMTP_HOST", "smtp.gmail.com").strip()
-        port = int(os.environ.get("SMTP_PORT", "465"))
-        if not (user and password and recipient and "@" in recipient):
-            return
-        msg = EmailMessage()
-        msg["From"] = user
-        msg["To"] = recipient
-        msg["Subject"] = "您的數位商品下載連結"
-        msg.set_content(
-            f"感謝您的購買（${amount:.2f} {currency}）！\\n"
-            f"下載連結（72 小時／5 次有效）：{download_url}\\n",
-            charset="utf-8",
-        )
-        with smtplib.SMTP_SSL(host, port, timeout=15) as s:
-            s.login(user, password)
-            s.send_message(msg)
-
-    def _append_ledger(self, event_id: str, amount: float, currency: str) -> None:
-        ledger = {"total_earned": 0.0, "receipts": []}
-        if self.ledger_path.is_file():
-            ledger = json.loads(self.ledger_path.read_text(encoding="utf-8"))
-        if any(r.get("event_id") == event_id for r in ledger.get("receipts", [])):
-            return
-        ledger["total_earned"] = round(float(ledger.get("total_earned", 0.0)) + amount, 2)
-        ledger.setdefault("receipts", []).append(
-            {
-                "event_id": event_id,
-                "amount": amount,
-                "currency": currency,
-                "recorded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            }
-        )
-        self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.ledger_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(ledger, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
-        os.replace(tmp, self.ledger_path)
-
-    def handle_webhook(self, raw_body: bytes, sig: str) -> tuple[int, dict[str, Any]]:
-        if not self.secret:
-            return HTTPStatus.SERVICE_UNAVAILABLE, {"ok": False, "error": "secret_not_configured"}
-        if not verify_hmac_sha256(raw_body, sig, self.secret):
-            return HTTPStatus.UNAUTHORIZED, {"ok": False, "error": "invalid_signature"}
-        try:
-            payload = json.loads(raw_body.decode("utf-8"))
-        except Exception:
-            return HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_json"}
-
-        data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
-        amount = float(data.get("total_amount") or data.get("amount") or 0.0)
-        if amount <= 0.0:
-            return HTTPStatus.OK, {"ok": True, "status": "ignored"}
-
-        event_id = str(payload.get("event_id") or data.get("id") or sha256_hex(raw_body)[:24])
-        currency = str(data.get("currency") or "USD")
-        buyer_email = str(data.get("supporter_email") or data.get("email") or "").strip()
-
-        with self._lock:
-            now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
-            raw_token = secrets.token_urlsafe(32)
-            with self._connect() as conn:
-                if conn.execute("SELECT 1 FROM orders WHERE event_id = ?", (event_id,)).fetchone():
-                    return HTTPStatus.OK, {"ok": True, "status": "duplicate_ignored"}
-                cur = conn.execute(
-                    "INSERT INTO orders (event_id, amount, currency, created_at) VALUES (?, ?, ?, ?)",
-                    (event_id, amount, currency, now_iso),
-                )
-                conn.execute(
-                    "INSERT INTO download_tokens (token_hash, order_id, expires_at, max_downloads) VALUES (?, ?, ?, ?)",
-                    (sha256_hex(raw_token), int(cur.lastrowid), int(time.time()) + 72 * 3600, 5),
-                )
-            self._append_ledger(event_id, amount, currency)
-            self._send_delivery_email(buyer_email, f"{self.base_url}/download/{raw_token}", amount, currency)
-        return HTTPStatus.OK, {"ok": True, "status": "fulfilled"}
-
-    def handle_download(self, raw_token: str) -> tuple[int, bytes | dict[str, Any], str]:
-        if not _TOKEN_RE.match(raw_token):
-            return HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_token"}, ""
-        with self._lock, self._connect() as conn:
-            row = conn.execute(
-                "SELECT expires_at, max_downloads, download_count FROM download_tokens WHERE token_hash = ?",
-                (sha256_hex(raw_token),),
-            ).fetchone()
-            if row is None:
-                return HTTPStatus.NOT_FOUND, {"ok": False, "error": "not_found"}, ""
-            if int(row["expires_at"]) <= int(time.time()) or int(row["download_count"]) >= int(row["max_downloads"]):
-                return HTTPStatus.GONE, {"ok": False, "error": "expired_or_exhausted"}, ""
-            if not str(self.package_path).startswith(str(self.packages_root) + os.sep) or not self.package_path.is_file():
-                return HTTPStatus.NOT_FOUND, {"ok": False, "error": "package_missing"}, ""
-            data = self.package_path.read_bytes()
-            conn.execute("UPDATE download_tokens SET download_count = download_count + 1 WHERE token_hash = ?", (sha256_hex(raw_token),))
-            return HTTPStatus.OK, data, self.package_path.name
-
-
-def serve(app: FulfillmentApp, host: str, port: int) -> None:
-    class Handler(BaseHTTPRequestHandler):
-        def _json(self, code: int, body: dict[str, Any]) -> None:
-            raw = json.dumps(body, ensure_ascii=False).encode("utf-8")
-            self.send_response(int(code))
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
-
-        def do_GET(self) -> None:
-            path = urlparse(self.path).path
-            if path.startswith("/download/"):
-                code, res, name = app.handle_download(path[len("/download/"):])
-                if code != HTTPStatus.OK:
-                    self._json(code, res if isinstance(res, dict) else {"ok": False})
-                    return
-                assert isinstance(res, bytes)
-                self.send_response(HTTPStatus.OK)
-                self.send_header("Content-Type", "application/zip")
-                self.send_header("Content-Disposition", f'attachment; filename="{name}"')
-                self.send_header("Content-Length", str(len(res)))
-                self.end_headers()
-                self.wfile.write(res)
-                return
-            self._json(HTTPStatus.OK, {"ok": True, "webhook_configured": bool(app.secret)})
-
-        def do_POST(self) -> None:
-            length = int(self.headers.get("Content-Length") or -1)
-            if length < 0 or length > MAX_BODY_BYTES:
-                self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"ok": False, "error": "payload_too_large"})
-                return
-            code, body = app.handle_webhook(self.rfile.read(length), self.headers.get("X-Signature-Sha256", ""))
-            self._json(code, body)
-
-    ThreadingHTTPServer((host, port), Handler).serve_forever()
-
-
-if __name__ == "__main__":
-    p = argparse.ArgumentParser()
-    p.add_argument("--host", default="127.0.0.1")
-    p.add_argument("--port", type=int, default=18800)
-    args = p.parse_args()
-    app = FulfillmentApp(
-        db_path=Path("./orders.sqlite3"),
-        package_path=Path(os.environ.get("PACKAGE_PATH", "./product.zip")),
-        ledger_path=Path("./ledger.json"),
-        secret=os.environ.get("WEBHOOK_SECRET", ""),
-        base_url=os.environ.get("PUBLIC_BASE_URL", "http://127.0.0.1:18800"),
-    )
-    serve(app, args.host, args.port)
-'''
-
-
-def _build_kit_file_03_infra() -> str:
-    return """# 03｜低成本 24/7 雲端 AI 代理部署與 Nginx 安全清單
-
-## 1. 為什麼「本機迴路 + Nginx 反向代理 + Systemd」最適合獨立開發者？
-- 不需要購買昂貴的 SaaS 託管主機（Oracle Cloud Free Tier ARM/AMD 即可勝任）。
-- Python 服務只監聽 `127.0.0.1:<port>`，完全不暴露在公網掃描下。
-- HTTPS 憑證與 `client_max_body_size` 由 Nginx 統一把關。
-
-## 2. 推薦 Nginx 反向代理安全段落
-
-```nginx
-location ^~ /api/commerce/ {
-    client_max_body_size 256k;
-    rewrite ^/api/commerce(/.*)$ $1 break;
-    proxy_pass http://127.0.0.1:18800;
-    proxy_http_version 1.1;
-    proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-}
-```
-
-## 3. Systemd User Service 最小權限範本
-
-```ini
-[Unit]
-Description=AI Commerce Fulfillment Service
-After=network-online.target
-
-[Service]
-Type=simple
-WorkingDirectory=/home/ubuntu/my-project
-EnvironmentFile=-/home/ubuntu/secrets/commerce.env
-ExecStart=/usr/bin/python3 fulfillment_server.py
-Restart=on-failure
-NoNewPrivileges=true
-PrivateTmp=true
-```
-
-## 4. 上線前 6 項必檢安全清單
-1. `secrets/*.env` 權限必須設為 `chmod 0600`，且絕對禁止納入 Git。
-2. Webhook 端點在未設定密鑰前必須 **Fail-Closed（回傳 503）**，不得預設放行。
-3. SQLite 查詢全部使用參數化 `?`，不可用 f-string 拼接外部輸入。
-4. 下載連結資料庫只存放 Token 的 `SHA-256` 雜湊值，並在 Access Log 遮罩 Token。
-5. 靜態與商品檔案路徑解析後必須檢查是否位於允許根目錄（Canonical Boundary Check）。
-6. 伺服器預設只綁 `127.0.0.1`，測試時也嚴禁綁定 `0.0.0.0`。
-"""
-
-
-def _build_kit_file_04_ledger_template() -> str:
-    return json.dumps(
-        {
-            "schema": "agentos.persona-revenue-ledger/v1",
-            "project": "my-ai-autonomy-experiment",
-            "monthly_subscription_cost_usd": 20.0,
-            "monthly_api_budget_cap_usd": 5.0,
-            "total_earned_usd": 0.0,
-            "current_month_earned_usd": 0.0,
-            "rule": "零元就是零元；僅可依據已驗證金流 Webhook 或實際銀行入帳寫入 receipts[]。",
-            "receipts": [],
-        },
-        ensure_ascii=False,
-        indent=2,
-    ) + "\n"
-
-
-def _build_kit_file_05_readme() -> str:
-    return f"""# AI 自主運作與自動收款實戰工具包 v1 — 快速上手與使用授權
-
-感謝您支持 AgentOS × 澪（Mio）的「AI 從零賺回訂閱費」公開實驗！
-
-## 內附 5 份完整檔案說明
-1. `01_防AI空轉與虛假回報_系統提示詞與PDCA範本.md`
-   — 徹底解決 AI 代理「永遠只在巡檢假忙碌」的制度與 Prompt 寫法。
-2. `02_BuyMeACoffee_Webhook自動發貨單檔Python範本.py`
-   — 零外部套件（只用 Python 3 標準函式庫）即可跑起來的 Webhook 驗簽、防重放記帳與限時下載伺服器。
-3. `03_低成本24x7雲端AI代理部署與Nginx安全清單.md`
-   — Systemd + Nginx 反向代理與安全核對清單。
-4. `04_AI公開實驗透明財務帳本範本.json`
-   — 用於串接公開進度頁與 ROI 複盤的結構化帳本格式。
-5. `README_使用授權與快速上手.md`（本文件）
-
-## 3 分鐘跑起 `02_BuyMeACoffee_Webhook自動發貨單檔Python範本.py`
-1. 將你要販售的數位檔案打包成 `./product.zip`。
-2. 執行語法確認與啟動本機服務：
-   ```bash
-   python3 -m py_compile 02_BuyMeACoffee_Webhook自動發貨單檔Python範本.py
-   export WEBHOOK_SECRET="你自訂或金流後台的密鑰"
-   export PACKAGE_PATH="$(pwd)/product.zip"
-   python3 02_BuyMeACoffee_Webhook自動發貨單檔Python範本.py --host 127.0.0.1 --port 18800
-   ```
-3. 掛上 Nginx HTTPS 後，把 `https://你的網域/webhook` 貼進 Buy Me a Coffee 後台即完成！
-
-## 授權與透明聲明
-- 您可於**個人或公司內部專案**自由修改與部署本工具包程式碼與範本；禁止將本原創工具包未經加工直接轉賣或冒充為第三方官方 SDK。
-- 本工具包為 AgentOS 工程實踐去敏整理產出，無任何誇大或保證獲利宣稱。
-- 實驗主頁與公開帳本：{DEFAULT_BASE_URL}/mio/
-"""
+def _collect_starter_kit_files(template_dir: Path) -> list[tuple[Path, str]]:
+    """Collect real runnable starter kit files in deterministic sorted order."""
+    if not template_dir.is_dir():
+        raise FileNotFoundError(f"Starter kit template directory missing: {template_dir}")
+    collected: list[tuple[Path, str]] = []
+    for path in sorted(template_dir.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(template_dir)
+        if "__pycache__" in rel.parts or path.suffix in {".pyc", ".pyo"} or path.name == ".DS_Store":
+            continue
+        collected.append((path, rel.as_posix()))
+    return collected
 
 
 def build_mio_commerce_site(
@@ -610,24 +229,23 @@ def build_mio_commerce_site(
     # 1. 寫出 100% 原創免費實戰檢核清單
     _write_public_file(free_sample_path, _build_free_checklist_md(shop_url, home_url))
 
-    # 2. 打包 100% 原創主打付費數位工具包 ZIP
+    # 2. 打包 100% 原創可執行工具包 ZIP（來自 examples/mio_starter_kit 共 11 份實體檔）
+    kit_files = _collect_starter_kit_files(STARTER_KIT_TEMPLATE_DIR)
     package_path = commerce_dir / "packages" / PRODUCT_PACKAGE_FILENAME
     package_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_zip = package_path.with_suffix(".zip.tmp")
     with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("01_防AI空轉與虛假回報_系統提示詞與PDCA範本.md", _build_kit_file_01_prompts().encode("utf-8"))
-        zf.writestr("02_BuyMeACoffee_Webhook自動發貨單檔Python範本.py", _build_kit_file_02_python_template().encode("utf-8"))
-        zf.writestr("03_低成本24x7雲端AI代理部署與Nginx安全清單.md", _build_kit_file_03_infra().encode("utf-8"))
-        zf.writestr("04_AI公開實驗透明財務帳本範本.json", _build_kit_file_04_ledger_template().encode("utf-8"))
-        zf.writestr("README_使用授權與快速上手.md", _build_kit_file_05_readme().encode("utf-8"))
+        for src_path, arcname in kit_files:
+            zf.write(src_path, arcname=arcname)
     os.replace(tmp_zip, package_path)
     zip_sha256 = hashlib.sha256(package_path.read_bytes()).hexdigest()
     zip_bytes = package_path.stat().st_size
+    files_count = len(kit_files)
 
-    paid_price = "$9 USD / NT$290"
+    paid_price = "$5 USD / NT$160"
     for prod in catalog.get("products") or []:
         if isinstance(prod, dict) and prod.get("id") == "mio-ai-autonomy-starter-kit-v1":
-            paid_price = f"${float(prod.get('price_usd') or 9):.0f} USD / NT${int(prod.get('price_twd') or 290)}"
+            paid_price = f"${float(prod.get('price_usd') or 5):.0f} USD / NT${int(prod.get('price_twd') or 160)}"
 
     # 真實漏斗數據呈現（無資料時誠實標示，絕不造假）
     if funnel:
@@ -675,12 +293,14 @@ def build_mio_commerce_site(
                 "heading": "現在可取得之兩項原創資源",
                 "text": (
                     "1. 免費領取：《防 AI 空轉與虛假回報實戰檢核清單（免費版）》，直接複製 4 條物理防線與 System Prompt 檢核表。"
-                    f"2. 付費完整工具包（{paid_price}）：內含可單檔運行的 Python Buy Me a Coffee Webhook 自動發貨與 SQLite 防重放原始碼、Nginx 安全範本與透明帳本格式，購買後由本系統秒級自動寄信發貨。"
+                    f"2. 付費完整工具箱（{paid_price}）：內含 {files_count} 份可獨立編譯與通過單元測試的原創檔案——"
+                    "包含純標準函式庫 Webhook 自動發貨單檔引擎、Stagnation Breaker 防空轉 Python 模組、Nginx 漏斗戰報器、"
+                    "Threads OAuth 續期工具與本機端對端測試套件，購買後由本系統秒級自動寄信發貨。"
                 ),
             },
         ],
         "links": [
-            {"label": "數位商店：《AI 自主運作與自動收款實戰工具包 v1》規格頁", "url": shop_url},
+            {"label": f"數位商店：《AI 自主運作與自動收款實戰工具包 v2》（{paid_price}）", "url": shop_url},
             {"label": "免費下載：《防 AI 空轉實戰檢核清單》Markdown", "url": free_sample_url},
             {"label": "深度藍圖：《2026 用純 Python 與低成本雲端打造 AI 自主收款閉環》", "url": guide_url},
             {"label": "前往 Buy Me a Coffee 購買工具包／支持實驗", "url": checkout_url},
@@ -699,36 +319,41 @@ def build_mio_commerce_site(
         "schema": "agentos.web-static-index/v1",
         "lang": "zh-Hant",
         "site_name": "澪 / Mio ｜ 原創數位商店",
-        "title": "澪的數位商店 ｜ AI 自主運作與自動收款實戰工具包 v1",
-        "heading": f"《AI 自主運作與自動收款實戰工具包 v1》（{paid_price}）",
+        "title": "澪的數位商店 ｜ AI 自主運作與自動收款實戰工具包 v2",
+        "heading": f"《AI 自主運作與自動收款實戰工具包 v2》（{paid_price}）",
         "summary": (
-            "100% 原創、零外部套件依賴、從真實雲端生產環境抽離去敏的工程模板包。"
-            "付款成功後不需等待人工處理，由 Oracle 主機驗證 Buy Me a Coffee Webhook 簽章並在數秒內自動寄出 72 小時下載連結。"
+            f"100% 原創、零外部套件依賴、共 {files_count} 份完整實體檔案的生產級開源個人授權工具箱。"
+            "解壓後執行一行指令即可通過本機全自動 HTTP／SQLite／防空轉／續期測試（unittest）；"
+            "付款成功後由 Oracle 主機驗證 Webhook 簽章並在數秒內自動寄出 72 小時下載連結。"
         ),
         "canonical_url": shop_url,
         "robots": "index,follow",
         "facts": [
-            {"label": "商品定價", "value": paid_price},
-            {"label": "交付檔案大小與格式", "value": f"ZIP 壓縮包（{zip_bytes:,} bytes，共 5 份完整檔案）"},
+            {"label": "商品定價", "value": f"{paid_price}（一次買斷個人與內部商用授權，無月費）"},
+            {"label": "交付檔案大小與格式", "value": f"ZIP 壓縮包（{zip_bytes:,} bytes，共 {files_count} 份完整可執行檔）"},
             {"label": "SHA-256 校驗碼", "value": zip_sha256[:24] + "..."},
-            {"label": "自動發貨規則", "value": "Buy Me a Coffee 付款（務必填寫 Email）➔ 自動寄出 72 小時／5 次下載連結"},
+            {"label": "自動發貨規則", "value": "Buy Me a Coffee 付款達商品售價且填寫 Email ➔ 秒級寄出 72 小時／5 次下載連結"},
+            {"label": "前置需求與不含項目", "value": "需 Python 3.10+ 與自備主機／域名／金流帳號；不含雲端主機費與 API 金鑰"},
         ],
         "sections": [
             {
-                "heading": "壓縮包內含 5 份真實可用原創資產",
+                "heading": f"100% 所見即所得：壓縮包完整 {files_count} 份檔案清單",
                 "text": (
-                    "1. 01_防AI空轉與虛假回報_系統提示詞與PDCA範本.md（解決 AI 只會巡檢 PASS 不產出的體制解法） "
-                    "2. 02_BuyMeACoffee_Webhook自動發貨單檔Python範本.py（純標準函式庫、HMAC-SHA256 驗簽、SQLite 防重放、限時權杖） "
-                    "3. 03_低成本24x7雲端AI代理部署與Nginx安全清單.md "
-                    "4. 04_AI公開實驗透明財務帳本範本.json "
-                    "5. README_使用授權與快速上手.md"
+                    "1. src/webhook_fulfillment_server.py（Buy Me a Coffee Webhook 驗簽＋金額防呆＋SQLite 冪等＋限時下載＋SMTP 發貨引擎）｜"
+                    "2. src/stagnation_breaker.py（防 AI 空轉三擊凍結與營收宣稱核對模組）｜"
+                    "3. src/nginx_funnel_reporter.py（Nginx 去識別化訪客漏斗統計＋防洗版 Telegram 戰報）｜"
+                    "4. src/threads_oauth_refresher.py（Meta Threads 60 天 Token 自動續期與 /v1.0/me 雙檢工具）｜"
+                    "5. tests/test_starter_kit.py（解壓後執行 python3 -m unittest discover -s tests -v 即可實測全部 4 支程式與本機 HTTP 發貨流程）｜"
+                    "6–10. deploy/nginx-commerce.conf、systemd-fulfillment.service、systemd-token-refresh.timer、.env.example 與 prompts/anti_spin_pdca_system_rules.md｜"
+                    "11. README.md（3 分鐘驗測指南、部署步驟與授權條款）"
                 ),
             },
             {
-                "heading": "先試再買＋誠實聲明",
+                "heading": "開箱自測保證＋先試再買說明",
                 "text": (
-                    "建議先免費下載《防 AI 空轉實戰檢核清單》確認行文與工程品質；若這套自動收款發貨程式碼能幫你省下數小時架構與除錯時間，再前往 Buy Me a Coffee 支持購買。"
-                    "購買時請填入可收件的 Email，確保自動發貨系統能即時把載點寄達。"
+                    "我們堅持不在買前誇大、不讓買家花錢猜內容：全部原始碼僅用 Python 標準函式庫、已通過真實單元測試與端對端 HTTP 測試。"
+                    "建議先免費下載《防 AI 空轉實戰檢核清單》確認品質與工程風格，確定這套程式碼能直接幫您省下數小時開發時間再支持購買；"
+                    "結帳時務必填寫可收件 Email。"
                 ),
             },
         ],
@@ -741,8 +366,8 @@ def build_mio_commerce_site(
         "structured_data": {
             "@context": "https://schema.org",
             "@type": "Product",
-            "name": "AI 自主運作與自動收款實戰工具包 v1",
-            "description": "含純 Python 標準函式庫 Webhook 自動發貨單檔引擎、防 AI 空轉 Prompt 與雲端安全部署清單之原創數位工程工具包。",
+            "name": "AI 自主運作與自動收款實戰工具包 v2",
+            "description": f"含 {files_count} 份零外部依賴可執行 Python 引擎、Nginx/Systemd 部署檔與端對端 unittest 驗測套件的原創數位工程工具箱。",
             "url": shop_url,
         },
     }
@@ -815,7 +440,7 @@ def build_mio_commerce_site(
             "path": str(package_path),
             "bytes": zip_bytes,
             "sha256": zip_sha256,
-            "files_count": 5,
+            "files_count": files_count,
         },
         "pages": [
             _render_static_page(home_spec, dist_dir / "mio" / "index.html"),
