@@ -124,13 +124,14 @@ class MioCommerceSiteTests(unittest.TestCase):
         self.assertIn("$0.00 / $20.00 USD", home_html)
         self.assertIn("$5 USD / NT$160", home_html)
 
-        # 驗證原創工具箱 v2.1 ZIP 內含全部 15 份檔案，且買家解壓縮後執行 unittest 100% 通過
-        self.assertEqual(receipt["product_package"]["files_count"], 15)
+        # 驗證原創工具箱 v2.2 ZIP 內含全部 17 份檔案，且買家解壓縮後執行 unittest 100% 通過
+        self.assertEqual(receipt["product_package"]["files_count"], 17)
         zip_path = Path(receipt["product_package"]["path"])
         self.assertEqual(zip_path.name, PRODUCT_PACKAGE_FILENAME)
         self.assertTrue(zip_path.is_file())
         expected_arcnames = {
             "README.md",
+            "THREADS_SETUP_GUIDE.md",
             "deploy/.env.example",
             "deploy/nginx-commerce.conf",
             "deploy/systemd-fulfillment.service",
@@ -140,6 +141,7 @@ class MioCommerceSiteTests(unittest.TestCase):
             "seed/mio_gen0_persona_ir_seed.json",
             "src/autonomous_persona_loop.py",
             "src/clone_persona.py",
+            "src/init_threads_token.py",
             "src/nginx_funnel_reporter.py",
             "src/stagnation_breaker.py",
             "src/threads_oauth_refresher.py",

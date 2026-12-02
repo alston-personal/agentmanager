@@ -145,9 +145,54 @@ def generate_post_text(
     )
 
 
-def publish_threads_graph_api(text: str) -> dict[str, Any]:
-    """以官方 Threads Graph API 兩段式發布貼文（使用環境變數 THREADS_ACCESS_TOKEN）。"""
-    token = os.environ.get("THREADS_ACCESS_TOKEN", "").strip()
+def resolve_threads_token(
+    persona_dir: Path,
+    *,
+    credential_path: Path | None = None,
+    handle: str | None = None,
+) -> tuple[str, str]:
+    """優先從 credentials.json 讀取最新續期後的 Token，無檔案才退回環境變數。"""
+    candidates: list[Path] = []
+    if credential_path is not None:
+        candidates.append(Path(credential_path))
+    env_cred = os.environ.get("THREADS_CREDENTIAL_PATH", "").strip()
+    if env_cred:
+        candidates.append(Path(env_cred))
+    candidates.append(Path(persona_dir) / "credentials.json")
+
+    clean_handle = str(handle or "").strip().lstrip("@").lower()
+    for cpath in candidates:
+        if not cpath.is_file():
+            continue
+        try:
+            store = json.loads(cpath.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        bindings = store.get("bindings") if isinstance(store, dict) else None
+        if not isinstance(bindings, dict):
+            continue
+        threads_items = [
+            (bid, item)
+            for bid, item in sorted(bindings.items())
+            if isinstance(item, dict) and item.get("platform") == "threads" and str(item.get("access_token") or "").strip()
+        ]
+        if not threads_items:
+            continue
+        if clean_handle:
+            for _bid, item in threads_items:
+                if str(item.get("username") or "").strip().lstrip("@").lower() == clean_handle:
+                    return str(item["access_token"]).strip(), "credentials_json"
+        return str(threads_items[0][1]["access_token"]).strip(), "credentials_json"
+
+    env_tok = os.environ.get("THREADS_ACCESS_TOKEN", "").strip()
+    if env_tok:
+        return env_tok, "env_threads_access_token"
+    return "", "missing"
+
+
+def publish_threads_graph_api(text: str, *, access_token: str | None = None) -> dict[str, Any]:
+    """以官方 Threads Graph API 兩段式發布貼文（優先採用已解析或環境變數 Token）。"""
+    token = str(access_token if access_token is not None else os.environ.get("THREADS_ACCESS_TOKEN", "")).strip()
     if not token:
         return {"ok": False, "error_code": "threads_access_token_missing"}
 
@@ -221,8 +266,9 @@ def run_persona_cycle(
     min_gap_minutes: int = DEFAULT_MIN_GAP_MINUTES,
     max_posts_per_day: int = DEFAULT_MAX_POSTS_PER_DAY,
     custom_topic: str = "",
+    credential_path: Path | None = None,
     now: datetime | None = None,
-    publisher: Callable[[str], dict[str, Any]] = publish_threads_graph_api,
+    publisher: Callable[[str], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """執行單輪獨立角色認知、防洗版檢查與文案／發文循環。"""
     pdir = Path(persona_dir).resolve()
@@ -311,7 +357,11 @@ def run_persona_cycle(
             "post_text": post_text,
         }
 
-    pub_res = publisher(post_text)
+    if publisher is not None:
+        pub_res = publisher(post_text)
+    else:
+        resolved_tok, _ = resolve_threads_token(pdir, credential_path=credential_path, handle=core.get("handle"))
+        pub_res = publish_threads_graph_api(post_text, access_token=resolved_tok)
     if not pub_res.get("ok"):
         _append_event(
             pdir / "events" / "events.jsonl",
@@ -385,6 +435,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--min-gap-minutes", type=int, default=DEFAULT_MIN_GAP_MINUTES)
     parser.add_argument("--max-posts-per-day", type=int, default=DEFAULT_MAX_POSTS_PER_DAY)
     parser.add_argument("--custom-topic", default="", help="可選：指定本輪思考主題")
+    parser.add_argument("--credential-path", type=Path, default=None, help="可選：credentials.json 路徑（預設讀角色目錄下 credentials.json）")
     args = parser.parse_args(argv)
 
     use_dry = args.dry_run or not args.publish_threads
@@ -395,6 +446,7 @@ def main(argv: list[str] | None = None) -> int:
         min_gap_minutes=args.min_gap_minutes,
         max_posts_per_day=args.max_posts_per_day,
         custom_topic=args.custom_topic,
+        credential_path=args.credential_path,
     )
     print(json.dumps(receipt, ensure_ascii=False, indent=2))
     return 1 if receipt.get("status") == "PUBLISH_FAILED" else 0

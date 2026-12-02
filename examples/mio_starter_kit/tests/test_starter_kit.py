@@ -27,7 +27,8 @@ KIT_ROOT = Path(__file__).resolve().parents[1]
 if str(KIT_ROOT) not in sys.path:
     sys.path.insert(0, str(KIT_ROOT))
 
-from src.autonomous_persona_loop import run_persona_cycle
+from src.autonomous_persona_loop import resolve_threads_token, run_persona_cycle
+from src.init_threads_token import init_threads_credential
 from src.nginx_funnel_reporter import collect_funnel_metrics, dispatch_daily_briefing
 from src.stagnation_breaker import ArtifactReceipt, ProducerContract, StagnationBreaker, TruthProvenanceGuard
 from src.threads_oauth_refresher import ThreadsTokenError, refresh_all_threads_tokens
@@ -321,6 +322,80 @@ class StarterKitEndToEndTests(unittest.TestCase):
             )
             self.assertEqual(cooldown_res["status"], "DEFER")
             self.assertEqual(cooldown_res["reason"], "minimum_post_gap")
+
+    def test_init_token_refresh_and_autonomous_loop_credential_bridge(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            clone_dir = root / "lan_persona"
+            subprocess.run(
+                [
+                    sys.executable,
+                    "src/clone_persona.py",
+                    "--name",
+                    "小嵐",
+                    "--handle",
+                    "lan.ai.demo",
+                    "--mission",
+                    "紀錄獨立開發實驗",
+                    "--output-dir",
+                    str(clone_dir),
+                ],
+                cwd=KIT_ROOT,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            cred_path = clone_dir / "credentials.json"
+            receipt_path = clone_dir / "refresh_latest.json"
+
+            # 1. init_threads_token 寫入初始 TOKEN V1
+            init_rec = init_threads_credential(
+                credential_path=cred_path,
+                access_token="TOK_V1_INIT",
+                fetcher=lambda tok: {"id": "777888", "username": "lan.ai.demo"},
+            )
+            self.assertTrue(init_rec["ok"])
+            self.assertEqual(stat.S_IMODE(cred_path.stat().st_mode), 0o600)
+            self.assertNotIn("TOK_V1_INIT", json.dumps(init_rec))
+
+            # 2. threads_oauth_refresher 續期為 TOK_V2
+            def ok_refresh_fetcher(url: str, *, headers=None):
+                if "/refresh_access_token" in url:
+                    return {"access_token": "TOK_V2_REFRESHED"}
+                return {"id": "777888", "username": "lan.ai.demo"}
+
+            rc, _ = refresh_all_threads_tokens(
+                credential_path=cred_path,
+                receipt_path=receipt_path,
+                fetcher=ok_refresh_fetcher,
+            )
+            self.assertEqual(rc, 0)
+
+            # 3. autonomous_persona_loop 即使有舊環境變數也優先讀到 credentials.json 中的 TOK_V2_REFRESHED
+            with mock.patch.dict(
+                os.environ,
+                {"THREADS_ACCESS_TOKEN": "OLD_ENV_SHOULD_NOT_WIN", "GEMINI_API_KEY": "", "OPENAI_API_KEY": ""},
+                clear=False,
+            ):
+                resolved_tok, source = resolve_threads_token(clone_dir, handle="lan.ai.demo")
+                self.assertEqual(resolved_tok, "TOK_V2_REFRESHED")
+                self.assertEqual(source, "credentials_json")
+
+                seen_tokens: list[str] = []
+
+                def fake_graph_api(text: str, *, access_token: str | None = None) -> dict:
+                    seen_tokens.append(str(access_token or ""))
+                    return {"ok": True, "platform_object_id": "threads-bridge-obj-1"}
+
+                with mock.patch("src.autonomous_persona_loop.publish_threads_graph_api", side_effect=fake_graph_api):
+                    res = run_persona_cycle(
+                        persona_dir=clone_dir,
+                        dry_run=False,
+                        publish_threads=True,
+                        now=datetime(2026, 12, 2, 9, 0, tzinfo=timezone.utc),
+                    )
+                self.assertEqual(res["status"], "PUBLISHED")
+                self.assertEqual(seen_tokens, ["TOK_V2_REFRESHED"])
 
 
 if __name__ == "__main__":
