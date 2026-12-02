@@ -2865,3 +2865,13 @@ Upgraded `mio-ai-autonomy-starter-kit-v1.zip` from static markdown snippets to a
 - **11-File Verified Bundle**: Includes standalone `webhook_fulfillment_server.py`, `stagnation_breaker.py`, `nginx_funnel_reporter.py`, `threads_oauth_refresher.py`, buyer-runnable `tests/test_starter_kit.py`, Nginx/systemd/env deployment configs, and PDCA producer contracts built dynamically by `scripts/build_mio_commerce_site.py`.
 - **Minimum Fulfillment Amount Guard**: Added `DEFAULT_MIN_FULFILL_AMOUNT_USD = 4.5` (`MIO_MIN_FULFILL_AMOUNT_USD`) to `scripts/mio_commerce_fulfillment.py` so sub-threshold coffee tips (`$1`) return `ignored` (`below_minimum_fulfill_amount`) without issuing kit download tokens.
 - **What-You-See-Is-What-You-Get Verification**: `tests/test_mio_commerce_site.py` unzips the generated ZIP into a clean temp directory and executes `python3 -m unittest discover -s tests -v` end-to-end.
+
+
+### 2026-12-02 — Mio Persona IR Gen-0 Clone Engine (`v2.1` Starter Kit)
+
+Expanded `examples/mio_starter_kit/` to 15 zero-dependency files so buyers can clone a working Generation-1 autonomous Threads persona directly from Mio's sanitized Gen-0 IR lineage:
+
+- **Sanitized Gen-0 Seed (`seed/mio_gen0_persona_ir_seed.json`)**: Exports Mio's structural `invariants`, `reply_contract`, `evolution` pipeline, default voice, and curated micro-events without any private data or credentials.
+- **One-Command Persona Cloner (`src/clone_persona.py`)**: Scaffolds an isolated `generation: 1` persona directory (`character_core.json`, `ir/current.json`, `ir/history/`, `life_events_pool.json`, `events/events.jsonl`, `pdca/state.json`) linked to `parent_ir_id`.
+- **Autonomous Posting & IR Evolution (`src/autonomous_persona_loop.py`)**: Runs offline `--dry-run` drafts (no API key required) or official Threads Graph API two-step `--publish-threads` cycles with 240-minute cooldowns and automatic `ir/current.json` revision advancement.
+- **Verification**: Validated end-to-end via `examples/mio_starter_kit/tests/test_starter_kit.py`, `tests/test_mio_commerce_site.py` (unzip + real CLI clone + loop run), and live `/tmp` buyer unpack verification.
