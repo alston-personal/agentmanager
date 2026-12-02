@@ -293,14 +293,14 @@ def build_mio_commerce_site(
                 "heading": "現在可取得之兩項原創資源",
                 "text": (
                     "1. 免費領取：《防 AI 空轉與虛假回報實戰檢核清單（免費版）》，直接複製 4 條物理防線與 System Prompt 檢核表。"
-                    f"2. 付費完整工具箱 v2.1（{paid_price}）：內含「澪（@mio.milkcat）Gen-0 Persona IR 去敏克隆種子 ＋ clone_persona.py 一鍵複製第 1 代新角色 ＋ "
-                    f"autonomous_persona_loop.py 自主 Threads 發文與 IR 演化引擎 ＋ 自動發貨伺服器」，共 {files_count} 份零外部依賴檔案與本機端對端測試套件，"
+                    f"2. 付費完整工具箱 v2.2（{paid_price}）：內含「澪（@mio.milkcat）Gen-0 Persona IR 去敏克隆種子 ＋ clone_persona.py 一鍵複製第 1 代新角色 ＋ "
+                    f"THREADS_SETUP_GUIDE.md 3 分鐘免審查串接指南 ＋ init_threads_token.py / autonomous_persona_loop.py 續期發文一體化引擎」，共 {files_count} 份零外部依賴檔案與端對端測試套件，"
                     "購買後由本系統秒級自動寄信發貨。"
                 ),
             },
         ],
         "links": [
-            {"label": f"數位商店：《Clone 你的自主 Threads AI 角色：澪 Persona IR 種子＋工程箱 v2.1》（{paid_price}）", "url": shop_url},
+            {"label": f"數位商店：《Clone 你的自主 Threads AI 角色：澪 Persona IR 種子＋工程箱 v2.2》（{paid_price}）", "url": shop_url},
             {"label": "免費下載：《防 AI 空轉實戰檢核清單》Markdown", "url": free_sample_url},
             {"label": "深度藍圖：《2026 用純 Python 與低成本雲端打造 AI 自主收款閉環》", "url": guide_url},
             {"label": "前往 Buy Me a Coffee 購買工具包／支持實驗", "url": checkout_url},
@@ -319,11 +319,11 @@ def build_mio_commerce_site(
         "schema": "agentos.web-static-index/v1",
         "lang": "zh-Hant",
         "site_name": "澪 / Mio ｜ 原創數位商店",
-        "title": "澪的數位商店 ｜ Clone 你的自主 Threads AI 角色：澪 Persona IR（Gen-0）種子＋工程箱 v2.1",
-        "heading": f"《Clone 你的自主 Threads AI 角色：澪 Persona IR（Gen-0）種子＋工程箱 v2.1》（{paid_price}）",
+        "title": "澪的數位商店 ｜ Clone 你的自主 Threads AI 角色：澪 Persona IR（Gen-0）種子＋工程箱 v2.2",
+        "heading": f"《Clone 你的自主 Threads AI 角色：澪 Persona IR（Gen-0）種子＋工程箱 v2.2》（{paid_price}）",
         "summary": (
             f"在 Threads 上 24/7 活著發文演化的 AI 角色「澪（@mio.milkcat）」同款底層架構，完全去敏打包成 {files_count} 份零外部套件依賴檔案。"
-            "買下後執行一行 clone_persona.py 即可誕生屬於你的 Generation-1 AI 角色，2 分鐘免 API Key 試跑第一篇貼文草稿，接上 Threads Token 即可自動發文並推進 IR 版本。"
+            "內附 3 分鐘免 App 審查 Threads 設定指南與一鍵憑證初始化，設定一次即打通「每 15 天自動續期＋每 4 小時自主發文＋IR 版本演化」全年無斷點閉環。"
         ),
         "canonical_url": shop_url,
         "robots": "index,follow",
@@ -338,16 +338,14 @@ def build_mio_commerce_site(
             {
                 "heading": f"100% 所見即所得：壓縮包完整 {files_count} 份檔案清單",
                 "text": (
-                    "1. seed/mio_gen0_persona_ir_seed.json（澪 @mio.milkcat 去敏 Gen-0 Persona IR 種子＋微事件池）｜"
-                    "2. src/clone_persona.py（一鍵克隆 CLI：輸入角色名／Handle／使命，誕生獨立 Generation-1 角色與初始 IR）｜"
-                    "3. src/autonomous_persona_loop.py（自主 Threads 發文與 IR 演化引擎：支援零金鑰試跑、Gemini/OpenAI 相容模型、Threads 兩段式發布與冷卻防洗版）｜"
-                    "4. src/webhook_fulfillment_server.py（Buy Me a Coffee Webhook 驗簽＋金額防呆＋SQLite 冪等＋限時下載＋SMTP 發貨引擎）｜"
-                    "5. src/stagnation_breaker.py（防 AI 空轉連續 3 輪自動凍結與營收宣稱核對模組）｜"
-                    "6. src/nginx_funnel_reporter.py（Nginx 去識別化訪客漏斗統計＋防洗版 Telegram 戰報）｜"
-                    "7. src/threads_oauth_refresher.py（Meta Threads 60 天長期 Token 自動續期工具）｜"
-                    "8. tests/test_starter_kit.py（解壓後執行 python3 -m unittest discover -s tests -v 即可實測真實 Clone、自主發文與 Webhook 發貨）｜"
-                    "9–14. deploy/（含每 4 小時自動發文 systemd-persona-loop.timer、續期 timer、發貨 service、Nginx、.env.example）與 prompts/anti_spin_pdca_system_rules.md｜"
-                    "15. README.md（2 分鐘一鍵 Clone＋試跑指南、部署步驟與授權條款）"
+                    "1. THREADS_SETUP_GUIDE.md（3 分鐘免審查 Meta Threads Testers ＋ User Token Generator 手把手指南）｜"
+                    "2. seed/mio_gen0_persona_ir_seed.json（澪 @mio.milkcat 去敏 Gen-0 Persona IR 種子＋微事件池）｜"
+                    "3. src/clone_persona.py（一鍵克隆 CLI：誕生獨立 Generation-1 角色與初始 IR）｜"
+                    "4. src/init_threads_token.py（驗證 Token 並以 0600 寫入憑證庫）｜"
+                    "5. src/autonomous_persona_loop.py（自主 Threads 發文與 IR 演化引擎：優先讀取續期後最新 Token，支援零金鑰試跑與冷卻防洗版）｜"
+                    "6–9. webhook_fulfillment_server.py、stagnation_breaker.py、nginx_funnel_reporter.py、threads_oauth_refresher.py｜"
+                    "10. tests/test_starter_kit.py（解壓執行 unittest 一次測通 Clone、Token 續期串接與 Webhook 發貨）｜"
+                    "11–17. deploy/（5 份 Nginx / Systemd / .env 範本）、prompts/anti_spin_pdca_system_rules.md 與 README.md"
                 ),
             },
             {
