@@ -1,3 +1,14 @@
+## 2026-12-02 — Mio Webhook Auto-Fulfillment & Automated Bookkeeping
+
+1. **Mio Webhook Auto-Fulfillment & Revenue Metering Service (`scripts/mio_commerce_fulfillment.py`)**:
+   - 建立綁定 `127.0.0.1:18768`、透過 Nginx `/api/mio-commerce/v1/` 暴露的 Buy Me a Coffee Webhook 自動發貨與記帳服務（純標準函式庫實作，零額外依賴）。
+   - 嚴格實施 Fail-Closed HMAC-SHA256 驗簽（未設 `BMC_WEBHOOK_SECRET` 回傳 `503`、驗簽錯誤回 `401`）、256 KB 請求上限、SQLite 參數化訂單與 `provider_event_id` 冪等防重放、白名單目錄邊界防護，以及 72 小時／限次高熵隨機權杖下載機制。
+   - 成交驗證後自動寫入 `$AGENT_DATA_ROOT/personas/sunlake-milkcat/revenue/ledger.json`、透過 SMTP 寄送交付連結、並觸發 `build_mio_commerce_site()` 即時刷新公開收支進度條。
+2. **Functional & Security Verification (`tests/test_mio_commerce_fulfillment.py`)**:
+   - 覆蓋 Fail-Closed、簽章竄改、超限請求、重放冪等、下載次數／過期門禁與路徑穿越防禦等測試項目（4/4 PASS）。
+
+---
+
 ## 2026-12-02 — Mio Commerce Stage 0 Foundation & Static-Index Storefront
 
 1. **Public-Discoverable Commerce Hub & SEO Guide Builder (`scripts/build_mio_commerce_site.py`)**:
