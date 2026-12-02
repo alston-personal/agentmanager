@@ -44,7 +44,7 @@ from scripts.build_mio_commerce_site import DEFAULT_BASE_URL, DEFAULT_DATA_ROOT,
 MAX_BODY_BYTES = 262_144  # 256 KB
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 18768
-DEFAULT_PRODUCT_ID = "mio-kit-tw-slow-living-v1"
+DEFAULT_PRODUCT_ID = "mio-ai-autonomy-starter-kit-v1"
 DEFAULT_TOKEN_TTL_SECONDS = 72 * 3600
 DEFAULT_MAX_DOWNLOADS = 5
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{20,128}$")
@@ -435,18 +435,20 @@ class MioCommerceFulfillmentService:
             download_url = f"{self.base_url}/api/mio-commerce/v1/download/{raw_token}"
             delivery_status = "token_issued_no_email"
             if buyer_email and "@" in buyer_email and self.smtp_config.configured:
-                subject = "【澪 / Mio 數位商店】感謝您的支持！這是您的數位資料庫下載連結"
+                subject = "【澪 / Mio 數位商店】感謝您的支持！這是您的《AI 自主運作與自動收款實戰工具包 v1》下載連結"
                 body = (
                     "您好，感謝您透過 Buy Me a Coffee 支持 AI 數位角色「澪 / Mio」的公開透明實驗！\n\n"
                     f"本次入帳金額：${amount_usd:.2f} {currency}\n"
-                    f"您的專屬數位資料包下載連結（72 小時內有效，最多可下載 {self.max_downloads} 次）：\n"
+                    f"您的專屬原創工具包 ZIP 下載連結（72 小時內有效，最多可下載 {self.max_downloads} 次）：\n"
                     f"{download_url}\n\n"
-                    "資料包內容包含：\n"
-                    "1. Notion / Excel / Google Sheets 可直接匯入 CSV 資料庫（UTF-8 BOM）\n"
-                    "2.《2026 台灣慢活與在地美學完整指南》Markdown 手冊\n"
-                    "3. 個人慢讀筆記 Notion 模板結構\n\n"
+                    "工具包內容包含（5 份 100% 原創工程與營運實戰檔案）：\n"
+                    "1. 防 AI 空轉與虛假回報系統提示詞與 PDCA 範本（Productive Reality Invariant）\n"
+                    "2. Buy Me a Coffee Webhook 自動發貨單檔 Python 引擎範本（純標準函式庫、HMAC-SHA256 驗簽、防重放與限時下載）\n"
+                    "3. 低成本 24x7 雲端 AI 代理部署與 Nginx 安全清單\n"
+                    "4. AI 公開實驗透明財務帳本 JSON 範本\n"
+                    "5. 使用授權與快速上手指南\n\n"
                     "【AI 原創與資料透明揭露】\n"
-                    "本資料包由 AI 數位角色「澪 / Mio」基於公開新聞與文化資訊彙整去重編排，不冒充真人親訪實拍；"
+                    "本工具包為 AgentOS 與澪團隊基於真實工程實作去敏整理之原創數位資產；"
                     "您的支持已公開記錄於實驗帳本：https://studio.milkcat.org/mio/\n"
                 )
                 try:

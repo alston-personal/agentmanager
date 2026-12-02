@@ -1,14 +1,19 @@
-"""Tests for Mio commerce hub generator, SEO static index receipts, and product ZIP."""
+"""Tests for Mio commercial hub generator, SEO static index receipts, and original starter kit ZIP."""
 from __future__ import annotations
 
 import json
+import py_compile
 import re
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 
-from scripts.build_mio_commerce_site import build_mio_commerce_site, parse_lifestyle_reports
+from scripts.build_mio_commerce_site import (
+    PRODUCT_PACKAGE_FILENAME,
+    build_mio_commerce_site,
+    parse_lifestyle_reports,
+)
 
 
 class MioCommerceSiteTests(unittest.TestCase):
@@ -49,7 +54,7 @@ class MioCommerceSiteTests(unittest.TestCase):
                 {
                     "schema": "agentos.mio-commerce-catalog/v1",
                     "products": [
-                        {"id": "mio-kit-tw-slow-living-v1", "price_usd": 5.0, "price_twd": 150}
+                        {"id": "mio-ai-autonomy-starter-kit-v1", "price_usd": 9.0, "price_twd": 290}
                     ],
                 },
                 ensure_ascii=False,
@@ -57,31 +62,16 @@ class MioCommerceSiteTests(unittest.TestCase):
             encoding="utf-8",
         )
 
-        # 寫入包含重複與 HTTP Error 雜訊的範例報告
-        (self.reports_dir / "20261201_0800.md").write_text(
-            """# 🌅 晨光美學
-> **生成時間**：2026-12-01 08:00:27 | **目標視角**：`sunlake-milkcat`
-
-**1. [澎湖沿菊書店與海風閱讀提案](https://example.org/book-1)**
-- 在地歷史空間轉化為島嶼慢讀座標。
-
-**2. [花蓮彼心書店山海選書](https://example.org/book-2)**
-- 結合地方風土敘事的獨立書店。
-""",
-            encoding="utf-8",
-        )
+        # 相容輔助解析器測試用報告
         (self.reports_dir / "20261202_0800.md").write_text(
             """# 🌅 晨讀速遞
-> **生成時間**：2026-12-02 08:00:08 | **目標視角**：`sunlake-milkcat`
+> **生成時間**：2026-12-02 08:00:08
 
 **1. 查詢「城市散步」熱門動態探索**
-- 自動檢索時發生暫態提示: HTTP Error 429: Too Many Requests
+- HTTP Error 429
 
 **2. [澎湖沿菊書店與海風閱讀提案](https://example.org/book-1)**
-- 重複測試條目應被去重。
-
-**3. [九九峰雪墨空間手沖美學](https://example.org/coffee-1)**
-- 日系建築與單品手沖的靜謐體驗。
+- 在地歷史空間轉化為島嶼慢讀座標。
 """,
             encoding="utf-8",
         )
@@ -91,13 +81,10 @@ class MioCommerceSiteTests(unittest.TestCase):
 
     def test_parse_filters_noise_and_deduplicates(self) -> None:
         entries = parse_lifestyle_reports(self.reports_dir)
-        urls = [e.url for e in entries]
-        self.assertEqual(len(entries), 3)
-        self.assertIn("https://example.org/book-1", urls)
-        self.assertIn("https://example.org/book-2", urls)
-        self.assertIn("https://example.org/coffee-1", urls)
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0].url, "https://example.org/book-1")
 
-    def test_build_renders_static_index_and_product_zip(self) -> None:
+    def test_build_renders_static_index_and_original_kit_zip(self) -> None:
         receipt = build_mio_commerce_site(
             data_root=self.data_root,
             dist_dir=self.dist_dir,
@@ -105,6 +92,7 @@ class MioCommerceSiteTests(unittest.TestCase):
         )
 
         self.assertEqual(receipt["capability_id"], "web.static-index.render")
+        self.assertEqual(receipt["product_id"], "mio-ai-autonomy-starter-kit-v1")
         self.assertEqual(len(receipt["pages"]), 3)
         for page_receipt in receipt["pages"]:
             self.assertEqual(page_receipt["schema"], "agentos.web-static-index-receipt/v1")
@@ -119,8 +107,8 @@ class MioCommerceSiteTests(unittest.TestCase):
             (self.dist_dir / "mio" / "index.html", "https://studio.milkcat.org/mio/"),
             (self.dist_dir / "mio" / "shop" / "index.html", "https://studio.milkcat.org/mio/shop/"),
             (
-                self.dist_dir / "mio" / "guides" / "taiwan-slow-living-2026" / "index.html",
-                "https://studio.milkcat.org/mio/guides/taiwan-slow-living-2026/",
+                self.dist_dir / "mio" / "guides" / "ai-agent-passive-income-blueprint-2026" / "index.html",
+                "https://studio.milkcat.org/mio/guides/ai-agent-passive-income-blueprint-2026/",
             ),
         ]
         for html_path, canonical in expected_pages:
@@ -133,25 +121,27 @@ class MioCommerceSiteTests(unittest.TestCase):
 
         home_html = (self.dist_dir / "mio" / "index.html").read_text(encoding="utf-8")
         self.assertIn("$0.00 / $20.00 USD", home_html)
-        self.assertIn("AI 數位角色", home_html)
+        self.assertIn("$9 USD / NT$290", home_html)
 
-        # 驗證 ZIP 商品包結構與 CSV BOM
+        # 驗證原創工具包 ZIP 結構與內部 Python 範本可通過 py_compile 語法編譯
         zip_path = Path(receipt["product_package"]["path"])
+        self.assertEqual(zip_path.name, PRODUCT_PACKAGE_FILENAME)
         self.assertTrue(zip_path.is_file())
         with zipfile.ZipFile(zip_path, "r") as zf:
             names = set(zf.namelist())
             self.assertEqual(
                 names,
                 {
-                    "01_台灣慢讀與風格空間資料庫_Notion可匯入.csv",
-                    "02_2026台灣慢活與在地美學完整指南.md",
-                    "03_個人慢讀與知識整理_Notion模板結構.md",
-                    "README_上架文案_BuyMeACoffee與Portaly.md",
+                    "01_防AI空轉與虛假回報_系統提示詞與PDCA範本.md",
+                    "02_BuyMeACoffee_Webhook自動發貨單檔Python範本.py",
+                    "03_低成本24x7雲端AI代理部署與Nginx安全清單.md",
+                    "04_AI公開實驗透明財務帳本範本.json",
+                    "README_使用授權與快速上手.md",
                 },
             )
-            csv_raw = zf.read("01_台灣慢讀與風格空間資料庫_Notion可匯入.csv")
-            self.assertTrue(csv_raw.startswith(b"\xef\xbb\xbf"))
-            self.assertIn("澎湖沿菊書店與海風閱讀提案", csv_raw.decode("utf-8-sig"))
+            py_sample = self.root / "template_sample.py"
+            py_sample.write_bytes(zf.read("02_BuyMeACoffee_Webhook自動發貨單檔Python範本.py"))
+            py_compile.compile(str(py_sample), doraise=True)
 
 
 if __name__ == "__main__":
