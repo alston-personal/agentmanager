@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import json
-import py_compile
 import re
+import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -54,7 +55,7 @@ class MioCommerceSiteTests(unittest.TestCase):
                 {
                     "schema": "agentos.mio-commerce-catalog/v1",
                     "products": [
-                        {"id": "mio-ai-autonomy-starter-kit-v1", "price_usd": 9.0, "price_twd": 290}
+                        {"id": "mio-ai-autonomy-starter-kit-v1", "price_usd": 5.0, "price_twd": 160}
                     ],
                 },
                 ensure_ascii=False,
@@ -121,27 +122,39 @@ class MioCommerceSiteTests(unittest.TestCase):
 
         home_html = (self.dist_dir / "mio" / "index.html").read_text(encoding="utf-8")
         self.assertIn("$0.00 / $20.00 USD", home_html)
-        self.assertIn("$9 USD / NT$290", home_html)
+        self.assertIn("$5 USD / NT$160", home_html)
 
-        # 驗證原創工具包 ZIP 結構與內部 Python 範本可通過 py_compile 語法編譯
+        # 驗證原創工具箱 v2 ZIP 內含全部 11 份檔案，且買家解壓縮後執行 unittest 100% 通過
+        self.assertEqual(receipt["product_package"]["files_count"], 11)
         zip_path = Path(receipt["product_package"]["path"])
         self.assertEqual(zip_path.name, PRODUCT_PACKAGE_FILENAME)
         self.assertTrue(zip_path.is_file())
+        expected_arcnames = {
+            "README.md",
+            "deploy/.env.example",
+            "deploy/nginx-commerce.conf",
+            "deploy/systemd-fulfillment.service",
+            "deploy/systemd-token-refresh.timer",
+            "prompts/anti_spin_pdca_system_rules.md",
+            "src/nginx_funnel_reporter.py",
+            "src/stagnation_breaker.py",
+            "src/threads_oauth_refresher.py",
+            "src/webhook_fulfillment_server.py",
+            "tests/test_starter_kit.py",
+        }
+        extract_dir = self.root / "buyer_unzipped"
         with zipfile.ZipFile(zip_path, "r") as zf:
-            names = set(zf.namelist())
-            self.assertEqual(
-                names,
-                {
-                    "01_防AI空轉與虛假回報_系統提示詞與PDCA範本.md",
-                    "02_BuyMeACoffee_Webhook自動發貨單檔Python範本.py",
-                    "03_低成本24x7雲端AI代理部署與Nginx安全清單.md",
-                    "04_AI公開實驗透明財務帳本範本.json",
-                    "README_使用授權與快速上手.md",
-                },
-            )
-            py_sample = self.root / "template_sample.py"
-            py_sample.write_bytes(zf.read("02_BuyMeACoffee_Webhook自動發貨單檔Python範本.py"))
-            py_compile.compile(str(py_sample), doraise=True)
+            self.assertEqual(set(zf.namelist()), expected_arcnames)
+            zf.extractall(extract_dir)
+
+        proc = subprocess.run(
+            [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"],
+            cwd=extract_dir,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertIn("OK", proc.stderr + proc.stdout)
 
 
 if __name__ == "__main__":

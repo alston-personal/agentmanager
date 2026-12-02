@@ -47,6 +47,7 @@ DEFAULT_PORT = 18768
 DEFAULT_PRODUCT_ID = "mio-ai-autonomy-starter-kit-v1"
 DEFAULT_TOKEN_TTL_SECONDS = 72 * 3600
 DEFAULT_MAX_DOWNLOADS = 5
+DEFAULT_MIN_FULFILL_AMOUNT_USD = 4.5
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{20,128}$")
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
@@ -197,6 +198,7 @@ class MioCommerceFulfillmentService:
         smtp_config: SmtpConfig | None = None,
         token_ttl_seconds: int = DEFAULT_TOKEN_TTL_SECONDS,
         max_downloads: int = DEFAULT_MAX_DOWNLOADS,
+        min_fulfill_amount_usd: float | None = None,
         mail_sender: Callable[[SmtpConfig, str, str, str], None] | None = None,
         site_builder: Callable[..., dict[str, Any]] | None = None,
     ) -> None:
@@ -207,6 +209,15 @@ class MioCommerceFulfillmentService:
         self.smtp_config = smtp_config or SmtpConfig.from_env()
         self.token_ttl_seconds = int(token_ttl_seconds)
         self.max_downloads = int(max_downloads)
+        if min_fulfill_amount_usd is None:
+            raw_min = os.environ.get("MIO_MIN_FULFILL_AMOUNT_USD", str(DEFAULT_MIN_FULFILL_AMOUNT_USD)).strip()
+            try:
+                min_amt = float(raw_min)
+            except ValueError:
+                min_amt = DEFAULT_MIN_FULFILL_AMOUNT_USD
+        else:
+            min_amt = float(min_fulfill_amount_usd)
+        self.min_fulfill_amount_usd = max(0.0, min_amt)
         self._mail_sender = mail_sender or send_email_smtp
         self._site_builder = site_builder or build_mio_commerce_site
 
@@ -360,6 +371,7 @@ class MioCommerceFulfillmentService:
             "webhook_configured": bool(self.webhook_secret),
             "smtp_configured": self.smtp_config.configured,
             "package_ready": pkg_info is not None,
+            "min_fulfill_amount_usd": self.min_fulfill_amount_usd,
             "orders_count": orders_count,
             "active_tokens_count": active_tokens,
             "checked_at": _utc_now_iso(),
@@ -385,6 +397,14 @@ class MioCommerceFulfillmentService:
         event_id = str(parsed["event_id"])
         product_id = str(parsed["product_id"])
         amount_usd = float(parsed["amount_usd"])
+        if amount_usd < self.min_fulfill_amount_usd:
+            return HTTPStatus.OK, {
+                "ok": True,
+                "status": "ignored",
+                "reason": "below_minimum_fulfill_amount",
+                "amount_usd": amount_usd,
+                "min_fulfill_amount_usd": self.min_fulfill_amount_usd,
+            }
         currency = str(parsed["currency"])
         event_type = str(parsed["event_type"])
         buyer_email = str(parsed.get("buyer_email") or "")
@@ -435,20 +455,21 @@ class MioCommerceFulfillmentService:
             download_url = f"{self.base_url}/api/mio-commerce/v1/download/{raw_token}"
             delivery_status = "token_issued_no_email"
             if buyer_email and "@" in buyer_email and self.smtp_config.configured:
-                subject = "【澪 / Mio 數位商店】感謝您的支持！這是您的《AI 自主運作與自動收款實戰工具包 v1》下載連結"
+                subject = "【澪 / Mio 數位商店】感謝您的支持！這是您的《AI 自主運作與自動收款實戰工具包 v2》下載連結"
                 body = (
                     "您好，感謝您透過 Buy Me a Coffee 支持 AI 數位角色「澪 / Mio」的公開透明實驗！\n\n"
                     f"本次入帳金額：${amount_usd:.2f} {currency}\n"
-                    f"您的專屬原創工具包 ZIP 下載連結（72 小時內有效，最多可下載 {self.max_downloads} 次）：\n"
+                    f"您的專屬原創工具箱 ZIP 下載連結（72 小時內有效，最多可下載 {self.max_downloads} 次）：\n"
                     f"{download_url}\n\n"
-                    "工具包內容包含（5 份 100% 原創工程與營運實戰檔案）：\n"
-                    "1. 防 AI 空轉與虛假回報系統提示詞與 PDCA 範本（Productive Reality Invariant）\n"
-                    "2. Buy Me a Coffee Webhook 自動發貨單檔 Python 引擎範本（純標準函式庫、HMAC-SHA256 驗簽、防重放與限時下載）\n"
-                    "3. 低成本 24x7 雲端 AI 代理部署與 Nginx 安全清單\n"
-                    "4. AI 公開實驗透明財務帳本 JSON 範本\n"
-                    "5. 使用授權與快速上手指南\n\n"
+                    "工具箱內容包含（11 份零外部依賴、解壓即可跑通 unittest 的原創檔案）：\n"
+                    "1. src/webhook_fulfillment_server.py（Buy Me a Coffee Webhook 驗簽＋金額防呆＋SQLite 冪等＋限時下載自動發貨引擎）\n"
+                    "2. src/stagnation_breaker.py（防 AI 空轉三擊凍結與營收宣稱核對模組）\n"
+                    "3. src/nginx_funnel_reporter.py（Nginx 去識別化漏斗統計與防洗版 Telegram 戰報）\n"
+                    "4. src/threads_oauth_refresher.py（Threads 60 天 OAuth Token 自動續期工具）\n"
+                    "5. tests/test_starter_kit.py（解壓後執行 python3 -m unittest discover -s tests -v 即可完整自測）\n"
+                    "6. deploy/ 完整 Nginx / Systemd / .env 範本與 prompts/ 進階契約規格\n\n"
                     "【AI 原創與資料透明揭露】\n"
-                    "本工具包為 AgentOS 與澪團隊基於真實工程實作去敏整理之原創數位資產；"
+                    "本工具箱為 AgentOS 與澪團隊基於真實工程實作去敏整理之原創數位資產；"
                     "您的支持已公開記錄於實驗帳本：https://studio.milkcat.org/mio/\n"
                 )
                 try:

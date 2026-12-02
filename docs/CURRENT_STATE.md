@@ -2856,3 +2856,12 @@ Closed the autonomous traffic loop in `scripts/mio_commerce_manager.py`:
 - **Official API Health Alignment**: `_default_threads_probe` prioritizes the official `threads_token_refresh_latest.json` receipt (`galaxy:threads:persona:28875580788721778`) before falling back to browser session diagnostics.
 - **Governed Daily Threads Distribution (`--publish-threads`)**: Composes first-person `zh-TW` Build-in-Public posts (strictly `<= 480` chars, grounded in real Nginx funnel + SQLite ledger data), issues one-shot acceptances through `agentos-social-runtime`, enforces a 1-post-per-day idempotent cap (`last_threads_publish_date` and `distribution_receipts.json`), and fails closed on `p0_incident` or unauthenticated states.
 - **Verification**: Validated via `tests/test_mio_commerce_manager.py`, systemd `agentos-mio-commerce-manager.service --publish-threads`, and live idempotent execution.
+
+
+### 2026-12-02 — Mio Starter Kit v2 (11-File Runnable Engineering Pack & Amount Guard)
+
+Upgraded `mio-ai-autonomy-starter-kit-v1.zip` from static markdown snippets to a full zero-dependency runnable engineering suite at `templates/mio_starter_kit/` priced at `$5 USD / NT$160`:
+
+- **11-File Verified Bundle**: Includes standalone `webhook_fulfillment_server.py`, `stagnation_breaker.py`, `nginx_funnel_reporter.py`, `threads_oauth_refresher.py`, buyer-runnable `tests/test_starter_kit.py`, Nginx/systemd/env deployment configs, and PDCA producer contracts built dynamically by `scripts/build_mio_commerce_site.py`.
+- **Minimum Fulfillment Amount Guard**: Added `DEFAULT_MIN_FULFILL_AMOUNT_USD = 4.5` (`MIO_MIN_FULFILL_AMOUNT_USD`) to `scripts/mio_commerce_fulfillment.py` so sub-threshold coffee tips (`$1`) return `ignored` (`below_minimum_fulfill_amount`) without issuing kit download tokens.
+- **What-You-See-Is-What-You-Get Verification**: `tests/test_mio_commerce_site.py` unzips the generated ZIP into a clean temp directory and executes `python3 -m unittest discover -s tests -v` end-to-end.
