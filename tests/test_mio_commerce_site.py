@@ -162,6 +162,39 @@ class MioCommerceSiteTests(unittest.TestCase):
         )
         self.assertIn("OK", proc.stderr + proc.stdout)
 
+    def test_catalog_checkout_url_overrides_channel_fallback(self) -> None:
+        direct_shop_url = "https://buymeacoffee.com/registerc/e/605161"
+        (self.data_root / "personas" / "sunlake-milkcat" / "commerce" / "catalog.json").write_text(
+            json.dumps(
+                {
+                    "schema": "agentos.mio-commerce-catalog/v1",
+                    "products": [
+                        {
+                            "id": "mio-ai-autonomy-starter-kit-v1",
+                            "price_usd": 5.0,
+                            "price_twd": 160,
+                            "checkout_url": direct_shop_url,
+                        }
+                    ],
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+
+        build_mio_commerce_site(
+            data_root=self.data_root,
+            dist_dir=self.dist_dir,
+            base_url="https://studio.milkcat.org",
+        )
+
+        for html_path in (
+            self.dist_dir / "mio" / "index.html",
+            self.dist_dir / "mio" / "shop" / "index.html",
+            self.dist_dir / "mio" / "guides" / "ai-agent-passive-income-blueprint-2026" / "index.html",
+        ):
+            self.assertIn(direct_shop_url, html_path.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
