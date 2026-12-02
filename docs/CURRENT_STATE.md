@@ -2838,3 +2838,12 @@ Refactored `agent_core/dual_agent_gate.py` to completely eliminate hardcoded mod
   * `gemini-web`: `Thinking` (`deep_thought`), `Pro` (`high`), `Fast` (`medium`), `自動` (`low`).
 - **Dynamic Cross-Model Consensus**: `DualAgentConsensusGate` resolves model routes dynamically from the catalog without any code modification when models evolve.
 - **Verification**: `tests/test_dual_agent_gate.py` (2/2 PASS) and `documentation_reality_guard.py` (PASS).
+
+
+### 2026-12-02 — Threads OAuth Periodic Token Refresh
+
+Implemented periodic official Threads OAuth long-lived token verification and renewal (`th_refresh_token`) in `scripts/refresh_social_threads_tokens.py`:
+
+- **Credential Vault Reuse**: Consumes `agentos_node.social.runtime_storage.FileCredentialVault` in `/home/ubuntu/.local/state/agentos/social/credentials.json` (`0600` atomic updates) after verifying `/v1.0/me` identity match before overwriting any token.
+- **Fail-Closed & Secret-Free Receipts**: Writes redacted operational receipts (`agentos.threads-token-refresh-receipt/v1`) without logging or storing token material, and treats `:persona:` bindings as required while preserving legacy/viewer diagnostics.
+- **Scheduling & Verification**: Scheduled via user systemd unit `agentos-threads-token-refresh.timer` (`*-*-01,15 04:30:00`) and verified with `tests/test_refresh_social_threads_tokens.py` plus live `--dry-run` identity checks.
