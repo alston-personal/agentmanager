@@ -1,3 +1,14 @@
+## 2026-12-02 — Mio Commerce Stage 0 Foundation & Static-Index Storefront
+
+1. **Public-Discoverable Commerce Hub & SEO Guide Builder (`scripts/build_mio_commerce_site.py`)**:
+   - 依 `capability://web.static-index.render`（`capabilities/web_static_index/renderer.py`）產出澪（Mio）合法合規的公開實驗主頁（`/mio/`）、數位商店櫥窗（`/mio/shop/`）與首篇長青專題（`/mio/guides/taiwan-slow-living-2026/`），全面附帶 `agentos.web-static-index-receipt/v1` 回執與嚴格保留既有的 `/mio/activity/` 及 `/personas/mio/` 路由。
+   - 自 `agent-data/projects/trend-digest/reports/mio_lifestyle/*.md` 過濾雜訊與去重萃取真實生活美學條目，自動產出免費試讀引流檔（`taiwan-slow-living-free-sample.md`）與可直接販售之數位商品壓縮包（`mio-tw-slow-living-kit-v1.zip`，含 UTF-8 BOM CSV、完整指南、Notion 模板結構與上架文案），並以既有 `https://buymeacoffee.com/registerc` 作為核准之支持與商店收款入口。
+   - 商業帳本與目錄狀態嚴格保留於資料層（`$AGENT_DATA_ROOT/personas/sunlake-milkcat/revenue/ledger.json`、`commerce/catalog.json`），零元即如實呈現 `$0.00 / $20.00 USD`。
+2. **Unit Tests & No-JS Inspection (`tests/test_mio_commerce_site.py`)**:
+   - 驗證報告去重過濾、靜態索引回執、`<h1>`／`canonical`／`robots` 無 JS 可讀性與 ZIP/CSV BOM 打包正確性（2/2 PASS）。
+
+---
+
 ## 2026-11-30 — Productive Reality Invariant & PreInvocation Atlas Attention Hydration
 
 1. **Productive Reality Invariant & Stagnation Breaker (`agent_core/base_pdca.py`)**:
