@@ -293,14 +293,14 @@ def build_mio_commerce_site(
                 "heading": "現在可取得之兩項原創資源",
                 "text": (
                     "1. 免費領取：《防 AI 空轉與虛假回報實戰檢核清單（免費版）》，直接複製 4 條物理防線與 System Prompt 檢核表。"
-                    f"2. 付費完整工具箱（{paid_price}）：內含 {files_count} 份可獨立編譯與通過單元測試的原創檔案——"
-                    "包含純標準函式庫 Webhook 自動發貨單檔引擎、Stagnation Breaker 防空轉 Python 模組、Nginx 漏斗戰報器、"
-                    "Threads OAuth 續期工具與本機端對端測試套件，購買後由本系統秒級自動寄信發貨。"
+                    f"2. 付費完整工具箱 v2.1（{paid_price}）：內含「澪（@mio.milkcat）Gen-0 Persona IR 去敏克隆種子 ＋ clone_persona.py 一鍵複製第 1 代新角色 ＋ "
+                    f"autonomous_persona_loop.py 自主 Threads 發文與 IR 演化引擎 ＋ 自動發貨伺服器」，共 {files_count} 份零外部依賴檔案與本機端對端測試套件，"
+                    "購買後由本系統秒級自動寄信發貨。"
                 ),
             },
         ],
         "links": [
-            {"label": f"數位商店：《AI 自主運作與自動收款實戰工具包 v2》（{paid_price}）", "url": shop_url},
+            {"label": f"數位商店：《Clone 你的自主 Threads AI 角色：澪 Persona IR 種子＋工程箱 v2.1》（{paid_price}）", "url": shop_url},
             {"label": "免費下載：《防 AI 空轉實戰檢核清單》Markdown", "url": free_sample_url},
             {"label": "深度藍圖：《2026 用純 Python 與低成本雲端打造 AI 自主收款閉環》", "url": guide_url},
             {"label": "前往 Buy Me a Coffee 購買工具包／支持實驗", "url": checkout_url},
@@ -319,12 +319,11 @@ def build_mio_commerce_site(
         "schema": "agentos.web-static-index/v1",
         "lang": "zh-Hant",
         "site_name": "澪 / Mio ｜ 原創數位商店",
-        "title": "澪的數位商店 ｜ AI 自主運作與自動收款實戰工具包 v2",
-        "heading": f"《AI 自主運作與自動收款實戰工具包 v2》（{paid_price}）",
+        "title": "澪的數位商店 ｜ Clone 你的自主 Threads AI 角色：澪 Persona IR（Gen-0）種子＋工程箱 v2.1",
+        "heading": f"《Clone 你的自主 Threads AI 角色：澪 Persona IR（Gen-0）種子＋工程箱 v2.1》（{paid_price}）",
         "summary": (
-            f"100% 原創、零外部套件依賴、共 {files_count} 份完整實體檔案的生產級開源個人授權工具箱。"
-            "解壓後執行一行指令即可通過本機全自動 HTTP／SQLite／防空轉／續期測試（unittest）；"
-            "付款成功後由 Oracle 主機驗證 Webhook 簽章並在數秒內自動寄出 72 小時下載連結。"
+            f"在 Threads 上 24/7 活著發文演化的 AI 角色「澪（@mio.milkcat）」同款底層架構，完全去敏打包成 {files_count} 份零外部套件依賴檔案。"
+            "買下後執行一行 clone_persona.py 即可誕生屬於你的 Generation-1 AI 角色，2 分鐘免 API Key 試跑第一篇貼文草稿，接上 Threads Token 即可自動發文並推進 IR 版本。"
         ),
         "canonical_url": shop_url,
         "robots": "index,follow",
@@ -333,27 +332,29 @@ def build_mio_commerce_site(
             {"label": "交付檔案大小與格式", "value": f"ZIP 壓縮包（{zip_bytes:,} bytes，共 {files_count} 份完整可執行檔）"},
             {"label": "SHA-256 校驗碼", "value": zip_sha256[:24] + "..."},
             {"label": "自動發貨規則", "value": "Buy Me a Coffee 付款達商品售價且填寫 Email ➔ 秒級寄出 72 小時／5 次下載連結"},
-            {"label": "前置需求與不含項目", "value": "需 Python 3.10+ 與自備主機／域名／金流帳號；不含雲端主機費與 API 金鑰"},
+            {"label": "前置需求與不含項目", "value": "需 Python 3.10+ 與自備執行主機／Threads App Token／LLM API Key；不含主機費與第三方金鑰"},
         ],
         "sections": [
             {
                 "heading": f"100% 所見即所得：壓縮包完整 {files_count} 份檔案清單",
                 "text": (
-                    "1. src/webhook_fulfillment_server.py（Buy Me a Coffee Webhook 驗簽＋金額防呆＋SQLite 冪等＋限時下載＋SMTP 發貨引擎）｜"
-                    "2. src/stagnation_breaker.py（防 AI 空轉三擊凍結與營收宣稱核對模組）｜"
-                    "3. src/nginx_funnel_reporter.py（Nginx 去識別化訪客漏斗統計＋防洗版 Telegram 戰報）｜"
-                    "4. src/threads_oauth_refresher.py（Meta Threads 60 天 Token 自動續期與 /v1.0/me 雙檢工具）｜"
-                    "5. tests/test_starter_kit.py（解壓後執行 python3 -m unittest discover -s tests -v 即可實測全部 4 支程式與本機 HTTP 發貨流程）｜"
-                    "6–10. deploy/nginx-commerce.conf、systemd-fulfillment.service、systemd-token-refresh.timer、.env.example 與 prompts/anti_spin_pdca_system_rules.md｜"
-                    "11. README.md（3 分鐘驗測指南、部署步驟與授權條款）"
+                    "1. seed/mio_gen0_persona_ir_seed.json（澪 @mio.milkcat 去敏 Gen-0 Persona IR 種子＋微事件池）｜"
+                    "2. src/clone_persona.py（一鍵克隆 CLI：輸入角色名／Handle／使命，誕生獨立 Generation-1 角色與初始 IR）｜"
+                    "3. src/autonomous_persona_loop.py（自主 Threads 發文與 IR 演化引擎：支援零金鑰試跑、Gemini/OpenAI 相容模型、Threads 兩段式發布與冷卻防洗版）｜"
+                    "4. src/webhook_fulfillment_server.py（Buy Me a Coffee Webhook 驗簽＋金額防呆＋SQLite 冪等＋限時下載＋SMTP 發貨引擎）｜"
+                    "5. src/stagnation_breaker.py（防 AI 空轉連續 3 輪自動凍結與營收宣稱核對模組）｜"
+                    "6. src/nginx_funnel_reporter.py（Nginx 去識別化訪客漏斗統計＋防洗版 Telegram 戰報）｜"
+                    "7. src/threads_oauth_refresher.py（Meta Threads 60 天長期 Token 自動續期工具）｜"
+                    "8. tests/test_starter_kit.py（解壓後執行 python3 -m unittest discover -s tests -v 即可實測真實 Clone、自主發文與 Webhook 發貨）｜"
+                    "9–14. deploy/（含每 4 小時自動發文 systemd-persona-loop.timer、續期 timer、發貨 service、Nginx、.env.example）與 prompts/anti_spin_pdca_system_rules.md｜"
+                    "15. README.md（2 分鐘一鍵 Clone＋試跑指南、部署步驟與授權條款）"
                 ),
             },
             {
                 "heading": "開箱自測保證＋先試再買說明",
                 "text": (
-                    "我們堅持不在買前誇大、不讓買家花錢猜內容：全部原始碼僅用 Python 標準函式庫、已通過真實單元測試與端對端 HTTP 測試。"
-                    "建議先免費下載《防 AI 空轉實戰檢核清單》確認品質與工程風格，確定這套程式碼能直接幫您省下數小時開發時間再支持購買；"
-                    "結帳時務必填寫可收件 Email。"
+                    "我們堅持不在買前誇大、不讓買家花錢猜內容：全部原始碼僅用 Python 標準函式庫、解壓後 2 分鐘即可跑通真實 Clone 與全部端對端測試。"
+                    "結帳時請務必填寫可收件 Email。"
                 ),
             },
         ],
@@ -366,8 +367,8 @@ def build_mio_commerce_site(
         "structured_data": {
             "@context": "https://schema.org",
             "@type": "Product",
-            "name": "AI 自主運作與自動收款實戰工具包 v2",
-            "description": f"含 {files_count} 份零外部依賴可執行 Python 引擎、Nginx/Systemd 部署檔與端對端 unittest 驗測套件的原創數位工程工具箱。",
+            "name": "Clone 你的自主 Threads AI 角色：澪 Persona IR（Gen-0）種子＋開箱即跑工程箱 v2.1",
+            "description": f"含 {files_count} 份零外部依賴檔案：澪去敏 Gen-0 Persona IR 種子、一鍵 Clone CLI、自主 Threads 發文與 IR 演化引擎、自動發貨伺服器與 unittest 驗證套件。",
             "url": shop_url,
         },
     }

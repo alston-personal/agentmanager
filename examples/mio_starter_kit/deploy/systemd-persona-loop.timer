@@ -1,0 +1,27 @@
+# 將下方 .service 與 .timer 放入 ~/.config/systemd/user/ 並執行：
+# systemctl --user daemon-reload && systemctl --user enable --now autonomous-persona.timer
+# 可於環境檔設置 THREADS_ACCESS_TOKEN（及選填 GEMINI_API_KEY / OPENAI_API_KEY）
+
+# --- autonomous-persona.service ---
+# [Unit]
+# Description=Autonomous Cloned Persona Threads Posting Loop
+# After=network-online.target
+#
+# [Service]
+# Type=oneshot
+# WorkingDirectory=/home/ubuntu/mio-starter-kit
+# EnvironmentFile=-/home/ubuntu/mio-starter-kit/deploy/.env
+# ExecStart=/usr/bin/python3 src/autonomous_persona_loop.py --persona-dir ./my_persona --publish-threads --min-gap-minutes 240 --max-posts-per-day 3
+# NoNewPrivileges=true
+
+# --- autonomous-persona.timer ---
+[Unit]
+Description=Run Cloned Persona Autonomous Threads Loop Every 4 Hours
+
+[Timer]
+OnCalendar=*-*-* 00/4:15:00
+Persistent=true
+RandomizedDelaySec=600
+
+[Install]
+WantedBy=timers.target

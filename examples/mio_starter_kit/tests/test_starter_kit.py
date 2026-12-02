@@ -13,10 +13,12 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 import zipfile
@@ -25,6 +27,7 @@ KIT_ROOT = Path(__file__).resolve().parents[1]
 if str(KIT_ROOT) not in sys.path:
     sys.path.insert(0, str(KIT_ROOT))
 
+from src.autonomous_persona_loop import run_persona_cycle
 from src.nginx_funnel_reporter import collect_funnel_metrics, dispatch_daily_briefing
 from src.stagnation_breaker import ArtifactReceipt, ProducerContract, StagnationBreaker, TruthProvenanceGuard
 from src.threads_oauth_refresher import ThreadsTokenError, refresh_all_threads_tokens
@@ -225,6 +228,99 @@ class StarterKitEndToEndTests(unittest.TestCase):
             self.assertEqual(json.loads(cred.read_text())["bindings"]["acc:threads:persona:123"]["access_token"], "NEW_SECRET")
             self.assertEqual(stat.S_IMODE(cred.stat().st_mode), 0o600)
             self.assertNotIn("NEW_SECRET", receipt.read_text())
+
+    def test_real_clone_persona_dry_run_publish_ir_evolution_and_cooldown(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            clone_dir = root / "lan_persona"
+            # 1. 真實透過 CLI 指令從 Mio Gen-0 種子 Clone 出第 1 代角色
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    "src/clone_persona.py",
+                    "--name",
+                    "小嵐",
+                    "--handle",
+                    "lan.ai.demo",
+                    "--mission",
+                    "紀錄獨立開發與閱讀實驗",
+                    "--interests",
+                    "獨立開發,閱讀筆記,手沖咖啡",
+                    "--output-dir",
+                    str(clone_dir),
+                ],
+                cwd=KIT_ROOT,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            clone_receipt = json.loads(proc.stdout)
+            self.assertTrue(clone_receipt["ok"])
+            self.assertEqual(clone_receipt["generation"], 1)
+            self.assertEqual(clone_receipt["parent_ir_id"], "mio-ir-gen0-seed-v1")
+
+            core = json.loads((clone_dir / "character_core.json").read_text(encoding="utf-8"))
+            self.assertEqual(core["lineage"]["parent_character_id"], "sunlake-milkcat-ai-001")
+            self.assertEqual(core["lineage"]["generation"], 1)
+
+            ir_v1 = json.loads((clone_dir / "ir" / "current.json").read_text(encoding="utf-8"))
+            self.assertEqual(ir_v1["revision"], 1)
+            self.assertEqual(ir_v1["parent_ir_id"], "mio-ir-gen0-seed-v1")
+
+            # 2. 不需任何 API Key 直接以 CLI --dry-run 產生第一篇貼文草稿（隔離外部 LLM 環境變數以確保離線可重現）
+            clean_env = {k: v for k, v in os.environ.items() if k not in ("GEMINI_API_KEY", "OPENAI_API_KEY")}
+            dry_proc = subprocess.run(
+                [
+                    sys.executable,
+                    "src/autonomous_persona_loop.py",
+                    "--persona-dir",
+                    str(clone_dir),
+                    "--dry-run",
+                ],
+                cwd=KIT_ROOT,
+                env=clean_env,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            dry_res = json.loads(dry_proc.stdout)
+            self.assertEqual(dry_res["status"], "DRY_RUN_DRAFTED")
+            self.assertEqual(dry_res["generation"], 1)
+            self.assertEqual(dry_res["generator"], "offline_seed_composer")
+            self.assertTrue(Path(dry_res["draft_path"]).is_file())
+            self.assertIn("小嵐", dry_res["post_text"])
+            self.assertLessEqual(len(dry_res["post_text"]), 480)
+
+            # 3. 執行發布模式並驗證 IR 版本從 1 推進至 2（保留 parent_ir_id）
+            now = datetime(2026, 12, 2, 8, 0, tzinfo=timezone.utc)
+            with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "", "OPENAI_API_KEY": ""}, clear=False):
+                pub_res = run_persona_cycle(
+                    persona_dir=clone_dir,
+                    dry_run=False,
+                    publish_threads=True,
+                    now=now,
+                    publisher=lambda txt: {"ok": True, "platform_object_id": "threads-clone-obj-1"},
+                )
+            self.assertEqual(pub_res["status"], "PUBLISHED")
+            self.assertEqual(pub_res["revision"], 2)
+            self.assertEqual(pub_res["parent_ir_id"], ir_v1["ir_id"])
+
+            ir_v2 = json.loads((clone_dir / "ir" / "current.json").read_text(encoding="utf-8"))
+            self.assertEqual(ir_v2["revision"], 2)
+            self.assertEqual(ir_v2["parent_ir_id"], ir_v1["ir_id"])
+            self.assertTrue((clone_dir / "ir" / "history" / f"{ir_v2['ir_id']}.json").is_file())
+
+            # 4. 緊接著再跑一輪必須遭到發文冷卻時間攔截（防洗版）
+            cooldown_res = run_persona_cycle(
+                persona_dir=clone_dir,
+                dry_run=False,
+                publish_threads=True,
+                min_gap_minutes=240,
+                now=datetime(2026, 12, 2, 8, 10, tzinfo=timezone.utc),
+                publisher=lambda txt: {"ok": True, "platform_object_id": "should-not-publish"},
+            )
+            self.assertEqual(cooldown_res["status"], "DEFER")
+            self.assertEqual(cooldown_res["reason"], "minimum_post_gap")
 
 
 if __name__ == "__main__":
