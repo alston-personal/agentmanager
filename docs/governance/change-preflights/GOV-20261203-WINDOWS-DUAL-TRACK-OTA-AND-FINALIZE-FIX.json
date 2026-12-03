@@ -1,0 +1,62 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-20261203-WINDOWS-DUAL-TRACK-OTA-AND-FINALIZE-FIX",
+  "goal": "修復 Windows transactional_ota_finalize.ps1 語法損毀、將 Windows node.runtime.converge 升級為完整 Archive + Pre-Cutover 驗證 + LKG 自動回滾，並支援工作排程器與 GPO 受限隱藏進程雙軌重啟，同時完整保留獨立 Recovery 安全通道",
+  "risk_tier": "high",
+  "phase": "implementation",
+  "status": "in-progress",
+  "ready_for_implementation": true,
+  "review_status": "reviewed",
+  "reviewers": [
+    "alston",
+    "antigravity.planner"
+  ],
+  "evidence_refs": [
+    "tests/test_windows_transactional_ota_contract.py",
+    "tests/test_runtime_ota_download_integrity.py",
+    "tests/test_controller_api.py",
+    "tests/test_runtime_ota.py",
+    "tests/test_runner_window_node_ota.py",
+    "docs/AGENTOS_NODE.md",
+    "docs/CURRENT_STATE.md",
+    "scripts/documentation_reality_guard.py",
+    "scripts/systemic_engineering_preflight.py"
+  ],
+  "scope_inventory": [
+    "scripts/windows/transactional_ota_finalize.ps1：修復 commit 926ad5dc 造成之正則與區塊語法夾纏損毀，並於回滾階段支援無 ScheduledTask 節點之隱藏進程重啟",
+    "scripts/windows/transactional_ota.ps1：支援由 runtime-provenance.json 引導既有 versions/<sha> LKG 狀態、保留 SourceRef 參數，並於無 ScheduledTask 權限時自動退回隱藏進程監督與回滾守護",
+    "agent_core/controller_api.py：Windows node.runtime.converge 改下載完整 commit ZIP 壓縮包、先做 candidate_import=PASS 驗證、備份 last-known-good.json、同步雙布局並於重啟失敗時自動回滾 LKG（timeout_seconds=180）",
+    "獨立安全通道保留：scripts/windows/recovery_slot_runner.py、recovery_one_probe.py、thin_client_watchdog.ps1 與 user_runtime_watchdog.ps1 維持完全獨立不被 OTA 修改"
+  ],
+  "existing_capabilities": [
+    "scripts/windows/recovery_slot_runner.py 與 recovery_one_probe.py 之雙槽純 stdlib 安全救援通道",
+    "scripts/windows/thin_client_watchdog.ps1 心跳停滯自動拉起守護機制",
+    "ControllerService._runtime_convergence_task 既有 Windows 延遲重啟與執行憑證模型"
+  ],
+  "authority_map": [
+    "GitHub protected branch 人工核准：main 分支合併權限（AWAITING_HUMAN_APPROVAL）",
+    "Oracle Operator 發布與 OTA 權限：合併後部署 realm-fabric 並於 VO10005870 / vopc5750 實機驗收"
+  ],
+  "failure_modes": [
+    "ZIP 下載失敗或 candidate_import 失敗：在未改動現行運作目錄、launcher 與 provenance 前即中止退出",
+    "GPO 禁用 Register-ScheduledTask (0x80070005)：自動改用隱藏進程模式啟動新進程並驗活，絕不觸發 Register-ScheduledTask",
+    "新版啟動後進程消失 (clients.Count == 0)：自動從 last-known-good.json 還原檔案、provenance 與舊版進程"
+  ],
+  "unknowns": [
+    "Windows 實機 VO10005870 與 vopc5750 須於 PR 合併並部署至 Oracle realm-fabric 後方能進行零接觸實機 OTA 驗收"
+  ],
+  "implementation_plan": [
+    "修復 scripts/windows/transactional_ota_finalize.ps1 語法與無排程器回滾邏輯",
+    "升級 scripts/windows/transactional_ota.ps1 支援雙軌監督與版本目錄 LKG 引導",
+    "重寫 agent_core/controller_api.py Windows 分支為完整壓縮包下載、預檢、LKG 自動回滾與雙模重啟",
+    "補齊契約測試與更新權威文檔，執行全部守衛"
+  ],
+  "verification_plan": [
+    "PYTHONPATH=. python3 -m pytest tests/test_windows_transactional_ota_contract.py tests/test_runtime_ota_download_integrity.py tests/test_controller_api.py tests/test_runtime_ota.py tests/test_runner_window_node_ota.py -v",
+    "python3 scripts/documentation_reality_guard.py --worktree",
+    "python3 scripts/systemic_engineering_preflight.py --base origin/main"
+  ],
+  "rollback_plan": [
+    "透過 git revert 回退本 PR；尚未合併與部署前對線上 Windows 節點零影響"
+  ]
+}

@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$SourceCommit,[string]$ToolCommit=$SourceCommit,[string]$Repo='alston-personal/agentmanager',[string]$InstallRoot="$env:LOCALAPPDATA\AgentOS",[string]$TaskName='AgentOS Thin Client')
+param([Parameter(Mandatory=$true)][string]$SourceCommit,[string]$ToolCommit=$SourceCommit,[string]$Repo='alston-personal/agentmanager',[string]$InstallRoot="$env:LOCALAPPDATA\AgentOS",[string]$TaskName='AgentOS Thin Client',[string]$SourceRef='main')
 $ErrorActionPreference='Stop'
 function Write-JsonAtomic([object]$Value,[string]$Path,[int]$Depth=8){
   $json=$Value|ConvertTo-Json -Depth $Depth
@@ -59,14 +59,23 @@ if(Test-Path $currentFile){
 }else{
   $legacyId='legacy-'+(Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss')
   $legacy=Join-Path $versions $legacyId
-  New-Item -ItemType Directory -Force -Path $legacy|Out-Null
-  $legacyPkg=Join-Path $legacy 'agentos_node'
-  if(-not(Test-Path (Join-Path $InstallRoot 'agentos_node'))){throw 'cannot bootstrap LKG: active agentos_node missing'}
-  Copy-Item -Recurse -Force (Join-Path $InstallRoot 'agentos_node') $legacyPkg
-  $legacyCommit='unknown'
   $legacyProv=Join-Path $InstallRoot 'runtime-provenance.json'
+  $legacyCommit='unknown'
+  $existingVersionPath=''
   if(Test-Path $legacyProv){
-    try{$legacyCommit=[string]((Get-Content -Raw $legacyProv|ConvertFrom-Json).source_commit)}catch{}
+    try{
+      $provDoc=Get-Content -Raw $legacyProv|ConvertFrom-Json
+      if($provDoc.source_commit){$legacyCommit=[string]$provDoc.source_commit}
+      if($provDoc.path -and (Test-Path (Join-Path ([string]$provDoc.path) 'agentos_node'))){$existingVersionPath=[string]$provDoc.path}
+    }catch{}
+  }
+  if($existingVersionPath){
+    $legacy=$existingVersionPath
+  }else{
+    New-Item -ItemType Directory -Force -Path $legacy|Out-Null
+    $legacyPkg=Join-Path $legacy 'agentos_node'
+    if(-not(Test-Path (Join-Path $InstallRoot 'agentos_node'))){throw 'cannot bootstrap LKG: active agentos_node missing'}
+    Copy-Item -Recurse -Force (Join-Path $InstallRoot 'agentos_node') $legacyPkg
   }
   $previous=[ordered]@{schema='agentos.thin-client-runtime/v0.1';source_ref='bootstrap-lkg';source_commit=$legacyCommit;path=$legacy;installed_at=(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ');status='active-accepted'}
   Write-JsonAtomic $previous (Join-Path $legacy 'runtime-provenance.json')
@@ -85,27 +94,11 @@ $lines|Set-Content -Encoding ASCII $next
 $launcherCheck=Get-Content -Raw $next
 if($launcherCheck -notmatch '(?m)^set "PYTHONPATH=[A-Za-z]:\\'){throw 'candidate launcher validation failed: PYTHONPATH'}
 if($launcherCheck -notmatch '(?m)^set "AGENTOS_RUNTIME_PROVENANCE=[A-Za-z]:\\'){throw 'candidate launcher validation failed: provenance'}
-$record=[ordered]@{schema='agentos.thin-client-runtime/v0.1';source_ref='core/integration';source_commit=$SourceCommit;path=$candidate;installed_at=(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ');status='candidate-validated'}
+$record=[ordered]@{schema='agentos.thin-client-runtime/v0.1';source_ref=$SourceRef;source_commit=$SourceCommit;path=$candidate;installed_at=(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ');status='candidate-validated'}
 Write-JsonAtomic $record (Join-Path $candidate 'runtime-provenance.json')
 $record.status='awaiting-controller-acceptance'
 $record.rollback_deadline=(Get-Date).ToUniversalTime().AddMinutes(3).ToString('yyyy-MM-ddTHH:mm:ssZ')
 
-# One-click runtimes register the Thin Client task against a version-specific
-# supervisor. Convert that existing, already-approved supervisor carrier into a
-# current.json-driven loader so transactional OTA can actually switch runtime
-# generations without changing the task's execution surface.
-$registeredTask=Get-ScheduledTask -TaskName $TaskName -ErrorAction Stop
-$registeredAction=$registeredTask.Actions|Select-Object -First 1
-if([string]$registeredAction.Execute -notmatch '(?i)powershell\.exe$'){throw 'Thin Client task is not using the expected PowerShell supervisor'}
-$actionArgs=[string]$registeredAction.Arguments
-if($actionArgs -notmatch '(?i)-File\s+"([^"]+)"'){throw 'Thin Client supervisor path could not be resolved from task action'}
-$supervisorPath=[string]$Matches[1]
-$installFull=[System.IO.Path]::GetFullPath($InstallRoot)
-$trimChars=[char[]]@([System.IO.Path]::DirectorySeparatorChar,[System.IO.Path]::AltDirectorySeparatorChar)
-$installFull=$installFull.TrimEnd($trimChars)
-$installPrefix=$installFull+[System.IO.Path]::DirectorySeparatorChar
-$supervisorFull=[System.IO.Path]::GetFullPath($supervisorPath)
-if(-not $supervisorFull.StartsWith($installPrefix,[System.StringComparison]::OrdinalIgnoreCase)){throw 'Thin Client supervisor path is outside InstallRoot'}
 $stableSupervisor=Join-Path $InstallRoot 'agentos-thin-client-supervisor.ps1'
 $pythonExe=(& python -c "import sys; print(sys.executable)"|Select-Object -Last 1).Trim()
 if(-not $pythonExe -or -not(Test-Path -LiteralPath $pythonExe)){throw 'Thin Client Python executable could not be resolved'}
@@ -137,16 +130,42 @@ $supervisorBody=@(
 $supervisorBody|Set-Content -Encoding UTF8 -LiteralPath $stableSupervisor
 $supervisorCheck=Get-Content -Raw -LiteralPath $stableSupervisor
 if($supervisorCheck -notmatch 'current\.json'){throw 'Thin Client supervisor migration validation failed'}
-$stableEscaped=$stableSupervisor.Replace('"','\"')
-$newArgs=[regex]::Replace($actionArgs,'(?i)-File\s+"[^"]+"',('-File "'+$stableEscaped+'"'),1)
-if($newArgs -eq $actionArgs){throw 'Thin Client task action did not migrate to stable supervisor'}
-if([string]::IsNullOrWhiteSpace([string]$registeredAction.WorkingDirectory)){
-  $newAction=New-ScheduledTaskAction -Execute ([string]$registeredAction.Execute) -Argument $newArgs
-}else{
-  $newAction=New-ScheduledTaskAction -Execute ([string]$registeredAction.Execute) -Argument $newArgs -WorkingDirectory ([string]$registeredAction.WorkingDirectory)
+
+# One-click runtimes register the Thin Client task against a version-specific
+# supervisor. Convert that existing, already-approved supervisor carrier into a
+# current.json-driven loader when Scheduled Tasks are permitted, or fall back
+# to hidden-process supervision on GPO-restricted nodes.
+$registeredTask=Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+$useScheduledTask=$false
+if($null -ne $registeredTask){
+  $registeredAction=$registeredTask.Actions|Select-Object -First 1
+  if([string]$registeredAction.Execute -notmatch '(?i)powershell\.exe$'){throw 'Thin Client task is not using the expected PowerShell supervisor'}
+  $actionArgs=[string]$registeredAction.Arguments
+  if($actionArgs -notmatch '(?i)-File\s+"([^"]+)"'){throw 'Thin Client supervisor path could not be resolved from task action'}
+  $supervisorPath=[string]$Matches[1]
+  $installFull=[System.IO.Path]::GetFullPath($InstallRoot)
+  $trimChars=[char[]]@([System.IO.Path]::DirectorySeparatorChar,[System.IO.Path]::AltDirectorySeparatorChar)
+  $installFull=$installFull.TrimEnd($trimChars)
+  $installPrefix=$installFull+[System.IO.Path]::DirectorySeparatorChar
+  $supervisorFull=[System.IO.Path]::GetFullPath($supervisorPath)
+  if(-not $supervisorFull.StartsWith($installPrefix,[System.StringComparison]::OrdinalIgnoreCase)){throw 'Thin Client supervisor path is outside InstallRoot'}
+  $stableEscaped=$stableSupervisor.Replace('"','\"')
+  $newArgs=[regex]::Replace($actionArgs,'(?i)-File\s+"[^"]+"',('-File "'+$stableEscaped+'"'),1)
+  if($newArgs -eq $actionArgs){throw 'Thin Client task action did not migrate to stable supervisor'}
+  if([string]::IsNullOrWhiteSpace([string]$registeredAction.WorkingDirectory)){
+    $newAction=New-ScheduledTaskAction -Execute ([string]$registeredAction.Execute) -Argument $newArgs
+  }else{
+    $newAction=New-ScheduledTaskAction -Execute ([string]$registeredAction.Execute) -Argument $newArgs -WorkingDirectory ([string]$registeredAction.WorkingDirectory)
+  }
+  try{
+    Set-ScheduledTask -TaskName $TaskName -Action $newAction | Out-Null
+    $useScheduledTask=$true
+  }catch{
+    $useScheduledTask=$false
+  }
 }
-Set-ScheduledTask -TaskName $TaskName -Action $newAction | Out-Null
 $record|Add-Member -NotePropertyName supervisor_carrier -NotePropertyValue $stableSupervisor -Force
+$record|Add-Member -NotePropertyName supervisor_mode -NotePropertyValue ($(if($useScheduledTask){'scheduled-task'}else{'hidden-process'})) -Force
 $guardUrl="https://raw.githubusercontent.com/$Repo/$ToolCommit/scripts/windows/transactional_ota_guard.ps1"
 $finalizeUrl="https://raw.githubusercontent.com/$Repo/$ToolCommit/scripts/windows/transactional_ota_finalize.ps1"
 $guardPath=Join-Path $InstallRoot ("transactional_ota_guard-"+$SourceCommit+".ps1")
@@ -164,7 +183,17 @@ $helperPrincipal=New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNA
 $helperSettings=New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
 $guardAction=New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$guardPath+'" -InstallRoot "'+$InstallRoot+'"')
 $guardTrigger=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(4)
-Register-ScheduledTask -TaskName $guardTask -Action $guardAction -Trigger $guardTrigger -Settings $helperSettings -Principal $helperPrincipal -Force | Out-Null
+$guardScheduled=$false
+if($useScheduledTask){
+  try{
+    Register-ScheduledTask -TaskName $guardTask -Action $guardAction -Trigger $guardTrigger -Settings $helperSettings -Principal $helperPrincipal -Force | Out-Null
+    $guardScheduled=$true
+  }catch{$guardScheduled=$false}
+}
+if(-not $guardScheduled){
+  $gCmd=('Start-Sleep -Seconds 240; & '''+($guardPath.Replace("'","''"))+''' -InstallRoot '''+($InstallRoot.Replace("'","''"))+''' -TaskName '''+($TaskName.Replace("'","''"))+'''')
+  Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @('-NoProfile','-NonInteractive','-WindowStyle','Hidden','-ExecutionPolicy','Bypass','-Command',$gCmd)
+}
 Write-JsonAtomic $record $currentFile
 Move-Item -Force $next $launcher
 $activatorScript=Join-Path $InstallRoot ("transactional_ota_activate-"+$SourceCommit+".ps1")
@@ -176,31 +205,50 @@ $activatorStatus=Join-Path $InstallRoot 'ota-activator-status.json'
   updated_at=[DateTimeOffset]::UtcNow.ToString('o')
 }|ConvertTo-Json -Compress|Set-Content -Encoding UTF8 -LiteralPath $activatorStatus
 @(
-  "param([string]`$TaskName='AgentOS Thin Client',[string]`$StatusPath='$($activatorStatus.Replace("'","''"))')",
+  "param([string]`$TaskName='AgentOS Thin Client',[string]`$StatusPath='$($activatorStatus.Replace("'","''"))',[string]`$Supervisor='$($stableSupervisor.Replace("'","''"))',[switch]`$UseScheduledTask)",
   "`$ErrorActionPreference='Stop'",
   "function Write-Status([string]`$State,[int]`$ClientCount=-1,[int]`$RemainingCount=-1,[string]`$ErrorClass=''){ @{schema='agentos.ota-activator-status/v1';state=`$State;client_count=`$ClientCount;remaining_count=`$RemainingCount;error_class=`$ErrorClass;updated_at=[DateTimeOffset]::UtcNow.ToString('o')}|ConvertTo-Json -Compress|Set-Content -Encoding UTF8 -LiteralPath `$StatusPath }",
   "try{",
   "  Write-Status 'started'",
-  "  Stop-ScheduledTask -TaskName `$TaskName -ErrorAction SilentlyContinue",
+  "  if(`$UseScheduledTask){ Stop-ScheduledTask -TaskName `$TaskName -ErrorAction SilentlyContinue }",
   "  Start-Sleep -Seconds 2",
+  "  `$oldSups=@(Get-CimInstance Win32_Process | Where-Object { `$_.Name -match '^powershell\\.exe$' -and `$_.CommandLine -match 'agentos-thin-client' })",
+  "  foreach(`$s in `$oldSups){ Stop-Process -Id `$s.ProcessId -Force -ErrorAction SilentlyContinue }",
   "  `$clients=@(Get-CimInstance Win32_Process | Where-Object { `$_.Name -match '^pythonw?\\.exe$' -and `$_.CommandLine -match '(?i)-m\\s+agentos_node\\.client_cli\\s+run(?:\\s|$)' })",
   "  foreach(`$client in `$clients){ Stop-Process -Id `$client.ProcessId -Force -ErrorAction SilentlyContinue }",
   "  `$remaining=@()",
   "  for(`$i=0;`$i -lt 20;`$i++){ `$remaining=@(Get-CimInstance Win32_Process | Where-Object { `$_.Name -match '^pythonw?\\.exe$' -and `$_.CommandLine -match '(?i)-m\\s+agentos_node\\.client_cli\\s+run(?:\\s|$)' }); if(`$remaining.Count -eq 0){break}; Start-Sleep -Milliseconds 500 }",
   "  Write-Status 'clients-stopped' `$clients.Count `$remaining.Count",
-  "  Start-ScheduledTask -TaskName `$TaskName",
-  "  Start-Sleep -Seconds 3",
-  "  `$task=Get-ScheduledTask -TaskName `$TaskName -ErrorAction Stop",
-  "  if([string]`$task.State -ne 'Running'){ throw 'Thin Client scheduled task did not enter Running state' }",
+  "  if(`$UseScheduledTask){",
+  "    Start-ScheduledTask -TaskName `$TaskName",
+  "    Start-Sleep -Seconds 3",
+  "    `$task=Get-ScheduledTask -TaskName `$TaskName -ErrorAction Stop",
+  "    if([string]`$task.State -ne 'Running'){ throw 'Thin Client scheduled task did not enter Running state' }",
+  "  }else{",
+  "    Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @('-NoProfile','-NonInteractive','-WindowStyle','Hidden','-ExecutionPolicy','Bypass','-File',`$Supervisor)",
+  "    Start-Sleep -Seconds 4",
+  "    `$alive=@(Get-CimInstance Win32_Process | Where-Object { `$_.Name -match '^pythonw?\\.exe$' -and `$_.CommandLine -match '(?i)-m\\s+agentos_node\\.client_cli\\s+run(?:\\s|$)' })",
+  "    if(`$alive.Count -lt 1){ throw 'Thin Client hidden process did not start' }",
+  "  }",
   "  Write-Status 'pass' `$clients.Count `$remaining.Count",
   "  Write-Output 'agentos_ota_activator=PASS'",
   "}catch{ Write-Status 'error' -1 -1 `$_.Exception.GetType().Name; throw }"
 )|Set-Content -Encoding ASCII $activatorScript
 $record|Add-Member -NotePropertyName activator_helper -NotePropertyValue $activatorScript -Force
 $record|Add-Member -NotePropertyName activator_status -NotePropertyValue $activatorStatus -Force
-$activatorAction=New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$activatorScript+'" -TaskName "'+$TaskName+'" -StatusPath "'+$activatorStatus+'"')
+$activatorAction=New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$activatorScript+'" -TaskName "'+$TaskName+'" -StatusPath "'+$activatorStatus+'" -Supervisor "'+$stableSupervisor+'" -UseScheduledTask')
 $activatorTrigger=New-ScheduledTaskTrigger -Once -At (Get-Date).AddSeconds(10)
-Register-ScheduledTask -TaskName $activatorTask -Action $activatorAction -Trigger $activatorTrigger -Settings $helperSettings -Principal $helperPrincipal -Force | Out-Null
+$activatorScheduled=$false
+if($useScheduledTask){
+  try{
+    Register-ScheduledTask -TaskName $activatorTask -Action $activatorAction -Trigger $activatorTrigger -Settings $helperSettings -Principal $helperPrincipal -Force | Out-Null
+    $activatorScheduled=$true
+  }catch{$activatorScheduled=$false}
+}
+if(-not $activatorScheduled){
+  $aCmd=('Start-Sleep -Seconds 10; & '''+($activatorScript.Replace("'","''"))+''' -TaskName '''+($TaskName.Replace("'","''"))+''' -StatusPath '''+($activatorStatus.Replace("'","''"))+''' -Supervisor '''+($stableSupervisor.Replace("'","''"))+'''')
+  Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @('-NoProfile','-NonInteractive','-WindowStyle','Hidden','-ExecutionPolicy','Bypass','-Command',$aCmd)
+}
 Write-Output 'agentos_ota_stage=ACTIVATING'
 Write-Output ('agentos_ota_candidate='+$SourceCommit)
 Write-Output 'agentos_ota_controller_acceptance=PENDING'

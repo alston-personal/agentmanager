@@ -188,6 +188,30 @@ def test_runtime_convergence_constructs_fixed_shell_and_preserves_watchdog(tmp_p
         controller.dispatch('node-a', {'action': 'node.runtime.converge', 'source_commit': 'main'})
 
 
+def test_windows_runtime_convergence_uses_full_archive_lkg_rollback_and_dual_restart(tmp_path: Path) -> None:
+    fabric, node_token = _online_fabric(tmp_path)
+    controller = ControllerService(fabric)
+    commit = 'd' * 40
+    result = controller.dispatch('node-a', {
+        'action': 'node.runtime.converge',
+        'source_commit': commit,
+        'source_ref': 'main',
+    })
+    assert result['action'] == 'node.runtime.converge'
+    queued = fabric.pull_tasks('node-a', node_token)
+    assert len(queued) == 1
+    task = queued[0]
+    assert task['timeout_seconds'] == 180
+    script = task['argv'][-1]
+    assert f"https://github.com/alston-personal/agentmanager/archive/{commit}.zip" in script
+    assert "Expand-Archive" in script
+    assert "candidate_import=PASS" in script
+    assert "last-known-good.json" in script
+    assert "controller-lkg-auto-rollback" in script
+    assert "Start-Process -FilePath $pyExe -WindowStyle Hidden" in script
+    assert "Register-ScheduledTask" not in script
+
+
 def test_linux_runtime_convergence_uses_python_and_deferred_systemd_restart(tmp_path: Path) -> None:
     fabric, node_token = _online_fabric(tmp_path, platform_name='Linux')
     controller = ControllerService(fabric)

@@ -66,6 +66,20 @@
 
 ---
 
+## 2026-12-03 — Windows 雙軌 OTA 修復、Finalizer 語法搶修與 LKG 自動回滾
+
+1. **修復 `scripts/windows/transactional_ota_finalize.ps1` 語法損毀**：
+   - 修正歷史合併導致之正則與區塊夾纏（`^[0-9a-f]{40}$` 中斷），恢復單一合法 `accept` / `rollback` 流程，並補齊無工作排程器權限節點之隱藏進程回滾重啟。
+2. **Windows `transactional_ota.ps1` 與 `controller_api.py` 雙模收斂升級**：
+   - `ControllerService._runtime_convergence_task`（Windows）改用完整 Commit ZIP 壓縮包（取代舊式寫死 8 檔清單）、切換前 `candidate_import=PASS` 預檢、保存 `last-known-good.json` 並於重啟存活失敗時自動回滾 LKG（`timeout_seconds=180`）。
+   - 同時相容有工作排程器權限節點（如 `VO10005870`）與受 GPO 限制無排程器權限節點（如 `vopc5750`），並相容平坦目錄與 `versions/<sha>` 結構。
+3. **保留獨立安全救援軌道**：
+   - 確認 `scripts/windows/recovery_slot_runner.py`、`recovery_one_probe.py`、`thin_client_watchdog.ps1` 與 `user_runtime_watchdog.ps1` 完全不受 OTA 路徑改寫，保留獨立安全觀測與自動拉起防線。
+4. **證據層級聲明（Implemented in PR / Pending Human Merge & Live Rollout）**：
+   - 已通過契約與單元測試驗證；Oracle `realm-fabric` 部署及 `VO10005870` / `vopc5750` 實機 OTA 驗收，須待 PR 經人工核准合併後執行。
+
+---
+
 ## 2026-12-03 — Linux Venv OTA 修復、Heartbeat 遙測誠實化與節點校準版本實測
 
 1. **Linux Venv OTA 斷鏈修復（`agent_core/controller_api.py`, `scripts/install_thin_client_linux.sh`）**：
