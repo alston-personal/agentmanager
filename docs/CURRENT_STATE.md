@@ -76,8 +76,9 @@
 3. **保留獨立安全救援軌道**：
    - 確認 `scripts/windows/recovery_slot_runner.py`、`recovery_one_probe.py`、`thin_client_watchdog.ps1` 與 `user_runtime_watchdog.ps1` 完全不受 OTA 路徑改寫，保留獨立安全觀測與自動拉起防線。
 4. **證據層級聲明（Implemented in PR / Pending Human Merge & Live Rollout）**：
-   - `VO10005870` 首次實機金絲雀派發（`ota_a28d27fb_VO10005870`）證明隔離保護有效（節點於 120s 逾時後仍安全在線於 `418fba73`），同時暴露 PowerShell 5.1 `Expand-Archive` 解壓整包過慢且受 `policy.json` `max_timeout_seconds=120` 限制；後續已改用 Python `zipfile` 僅選擇性解壓縮 `agentos_node/` 與 `agent_core/`（對齊 `timeout_seconds=120`），並將 `agent_core/controller_api.py` 納入 `deploy-realm-fabric-core.yml` 自動部署路徑。
-   - Oracle `realm-fabric` 部署及 `VO10005870` / `vopc5750` 實機 OTA 成功驗收，須待對應 PR 經人工核准合併後執行。
+   - `VO10005870` 實機診斷（`process.inspect` 15 秒逾時）確認該機 Windows WMI/CIM 服務（`Winmgmt`）處於阻塞狀態，導致先前同步呼叫 `Get-CimInstance Win32_Process` 在下載前即卡滿 120 秒（節點保持在線 `418fba73` 零停機）。
+   - 已將 `controller_api.py` Windows 主腳本改為完全無 WMI（`kernel32 CreateToolhelp32Snapshot` 解析父進程 + `schtasks.exe /Query`），並於延遲重啟 helper 對 WMI 探測加上 4 秒 `Wait-Job` 限時與 `schtasks.exe` / `Get-Process` 備援。
+   - Oracle `realm-fabric` 自動部署及 `VO10005870` / `vopc5750` 實機 OTA 成功驗收，須待對應 PR 經人工核准合併後執行。
 
 ---
 
