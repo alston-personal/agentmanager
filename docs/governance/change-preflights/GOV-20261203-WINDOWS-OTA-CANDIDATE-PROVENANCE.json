@@ -1,0 +1,57 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-20261203-WINDOWS-OTA-CANDIDATE-PROVENANCE",
+  "goal": "修正 Windows OTA 於版本化啟動器（vopc5750）下之 runtime-provenance.json 寫入路徑與無 Watchdog 節點收斂判定：同步寫入 $candidate\\runtime-provenance.json（含 LKG 回滾目錄），並使 $converged 於無 Watchdog 排程啟動節點正常判定為 true，同時維持獨立雙軌安全恢復通道",
+  "risk_tier": "high",
+  "phase": "implementation",
+  "status": "in-progress",
+  "ready_for_implementation": true,
+  "review_status": "reviewed",
+  "reviewers": [
+    "alston",
+    "antigravity.planner"
+  ],
+  "evidence_refs": [
+    "tests/test_controller_api.py",
+    "tests/test_runtime_ota.py",
+    "tests/test_windows_transactional_ota_contract.py",
+    "tests/test_runtime_ota_download_integrity.py",
+    "docs/CURRENT_STATE.md",
+    "scripts/documentation_reality_guard.py",
+    "scripts/systemic_engineering_preflight.py"
+  ],
+  "scope_inventory": [
+    "agent_core/controller_api.py：於寫入 $provPath 與 $currentFile 時同步寫入 $candidate\\runtime-provenance.json，使設定 AGENTOS_RUNTIME_PROVENANCE=<candidate>\\runtime-provenance.json 的版本化啟動器能立即觀測到新版 commit provenance",
+    "agent_core/controller_api.py：於 LKG 自動回滾區塊同步寫入 ([string]$lkg.path)\\runtime-provenance.json，避免回滾後版本化啟動器讀回殘留或過期來源",
+    "agent_core/controller_api.py：調整 $converged 判斷條件，保留 watchdog_present=$hasWatchdog 遙測欄位，但不再於排程啟動（$hasTask=true）且尚未註冊 Watchdog 之節點誤將 converged 判為 false",
+    "tests/test_controller_api.py 與 docs/CURRENT_STATE.md：補齊候選目錄 provenance 寫入斷言並更新 VO10005870 實機成功與 vopc5750 診斷證據"
+  ],
+  "existing_capabilities": [
+    "沿用無 WMI 主腳本（CreateToolhelp32Snapshot + schtasks.exe）、4 秒 Wait-Job 限時探測與雙軌安全恢復通道",
+    "沿用 Python zipfile 選擇性解壓縮、candidate_import=PASS 預檢與 last-known-good.json 自動回滾"
+  ],
+  "authority_map": [
+    "GitHub protected branch 人工核准：main 分支合併權限（AWAITING_HUMAN_APPROVAL）",
+    "Oracle 自動部署權限：合併後由 Deploy Realm Fabric Core 更新實機，再驗證 vopc5750 端對端收斂"
+  ],
+  "failure_modes": [
+    "版本化啟動器將 AGENTOS_RUNTIME_PROVENANCE 指向 $candidate\\runtime-provenance.json（已由 vopc5750 diag_vopc5750_1796275167 證實）：若僅寫入 $install\\runtime-provenance.json，重啟後雖運行新版程式碼但心跳仍讀回舊版檔案或回報未收斂；同步寫入 $candidate 與 LKG 目錄即可消除此落差",
+    "部分 Windows 節點（例如 vopc5750）由 AgentOS Thin Client 排程器啟動但未安裝 Watchdog：保留 watchdog_present 遙測供審計，同時修正 $converged 不再因 $hasWatchdog=false 永久卡住"
+  ],
+  "unknowns": [
+    "vopc5750 之最終實機心跳與 runtime-convergence.json 收斂驗證須待本 PR 經人工核准合併並部署後執行"
+  ],
+  "implementation_plan": [
+    "於 agent_core/controller_api.py 寫入 $candidate\\runtime-provenance.json 及 LKG 回滾目錄對應檔案",
+    "修正 agent_core/controller_api.py 之 $converged 條件（保留 watchdog_present 遙測）",
+    "於 tests/test_controller_api.py 補充斷言並更新 docs/CURRENT_STATE.md 與本 preflight 紀錄"
+  ],
+  "verification_plan": [
+    "PYTHONPATH=. python3 -m pytest tests/test_controller_api.py tests/test_runtime_ota.py tests/test_windows_transactional_ota_contract.py tests/test_runtime_ota_download_integrity.py -v",
+    "python3 scripts/documentation_reality_guard.py --worktree",
+    "python3 scripts/systemic_engineering_preflight.py --base origin/main"
+  ],
+  "rollback_plan": [
+    "透過 git revert 回退本 PR；尚未合併與部署前對線上節點零影響"
+  ]
+}

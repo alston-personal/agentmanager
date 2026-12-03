@@ -444,6 +444,8 @@ $prov=[ordered]@{
 } | ConvertTo-Json -Depth 6
 [System.IO.File]::WriteAllText($provPath,$prov,(New-Object System.Text.UTF8Encoding($false)))
 [System.IO.File]::WriteAllText($currentFile,$prov,(New-Object System.Text.UTF8Encoding($false)))
+$candProvPath=Join-Path $candidate 'runtime-provenance.json'
+[System.IO.File]::WriteAllText($candProvPath,$prov,(New-Object System.Text.UTF8Encoding($false)))
 
 $taskName='AgentOS Thin Client'
 $watchdogName='AgentOS Thin Client Watchdog'
@@ -566,6 +568,8 @@ if($clients.Count -eq 0 -and (Test-Path -LiteralPath $lkgFile)){
       } | ConvertTo-Json -Depth 6
       [System.IO.File]::WriteAllText($provPath,$rbProv,(New-Object System.Text.UTF8Encoding($false)))
       [System.IO.File]::WriteAllText($currentFile,$rbProv,(New-Object System.Text.UTF8Encoding($false)))
+      $lkgProvPath=Join-Path ([string]$lkg.path) 'runtime-provenance.json'
+      [System.IO.File]::WriteAllText($lkgProvPath,$rbProv,(New-Object System.Text.UTF8Encoding($false)))
       if($hasTask){
         if($wmiOk){
           Start-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
@@ -583,7 +587,7 @@ if($clients.Count -eq 0 -and (Test-Path -LiteralPath $lkgFile)){
     }
   }catch{}
 }
-$converged=((-not $rolledBack) -and ($clients.Count -ge 1) -and ((-not $hasTask) -or ($state -eq 'Running' -and $clients.Count -ge 1 -and $hasWatchdog)))
+$converged=((-not $rolledBack) -and ($clients.Count -ge 1) -and ((-not $hasTask) -or ($state -eq 'Running')))
 $result=[ordered]@{
   schema='agentos.node-runtime-convergence/v0.1'
   source_commit='SOURCE_COMMIT'

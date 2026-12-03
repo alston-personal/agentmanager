@@ -75,10 +75,10 @@
    - 同時相容有工作排程器權限節點（如 `VO10005870`）與受 GPO 限制無排程器權限節點（如 `vopc5750`），並相容平坦目錄與 `versions/<sha>` 結構。
 3. **保留獨立安全救援軌道**：
    - 確認 `scripts/windows/recovery_slot_runner.py`、`recovery_one_probe.py`、`thin_client_watchdog.ps1` 與 `user_runtime_watchdog.ps1` 完全不受 OTA 路徑改寫，保留獨立安全觀測與自動拉起防線。
-4. **證據層級聲明（Implemented in PR / Pending Human Merge & Live Rollout）**：
-   - `VO10005870` 實機診斷（`process.inspect` 15 秒逾時）確認該機 Windows WMI/CIM 服務（`Winmgmt`）處於阻塞狀態，導致先前同步呼叫 `Get-CimInstance Win32_Process` 在下載前即卡滿 120 秒（節點保持在線 `418fba73` 零停機）。
-   - 已將 `controller_api.py` Windows 主腳本改為完全無 WMI（`kernel32 CreateToolhelp32Snapshot` 解析父進程 + `schtasks.exe /Query`），並於延遲重啟 helper 對 WMI 探測加上 4 秒 `Wait-Job` 限時與 `schtasks.exe` / `Get-Process` 備援。
-   - Oracle `realm-fabric` 自動部署及 `VO10005870` / `vopc5750` 實機 OTA 成功驗收，須待對應 PR 經人工核准合併後執行。
+4. **證據層級聲明（VO10005870 Verified / vopc5750 Candidate Provenance Fix In PR）**：
+   - `VO10005870` 實機診斷（`process.inspect` 15 秒逾時）確認該機 Windows WMI/CIM 服務（`Winmgmt`）處於阻塞狀態；經合併之無 WMI 主腳本與 4 秒 `Wait-Job` 備援後，於 `14a82ed43106af3307692390be90b1eb31a79baf` 執行 `VO10005870` 實機零接觸 OTA 已驗證成功（`agentos_watchdog_preserved=PASS`，延遲重啟後心跳回報 `runtime_status="converged"` 且路徑為 `versions\14a82ed43106af3307692390be90b1eb31a79baf`）。
+   - `vopc5750` 實機 OTA 與唯讀診斷（`diag_vopc5750_1796275167`）確認該機已實際切換運行於 `versions\14a82ed43106af3307692390be90b1eb31a79baf`，但因版本化啟動器將 `AGENTOS_RUNTIME_PROVENANCE` 指向 `$candidate\runtime-provenance.json` 而非根目錄 `$install\runtime-provenance.json`，且該機未註冊 Watchdog 導致 `$converged` 誤判為 `false`；本變更同步補齊候選目錄及 LKG 回滾目錄的 `runtime-provenance.json` 寫入，並修正無 Watchdog 排程啟動節點的收斂狀態判定。
+   - Oracle `realm-fabric` 自動部署與 `vopc5750` 最終端對端心跳驗證，須待對應 PR 經人工核准合併後執行。
 
 ---
 

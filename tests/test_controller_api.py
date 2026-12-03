@@ -210,6 +210,7 @@ def test_windows_runtime_convergence_uses_full_archive_lkg_rollback_and_dual_res
     assert "Expand-Archive" not in script
     assert "candidate_import=PASS" in script
     assert "last-known-good.json" in script
+    assert "Join-Path $candidate 'runtime-provenance.json'" in script
     assert "controller-lkg-auto-rollback" in script
     assert "Start-Process -FilePath $pyExe -WindowStyle Hidden" in script
     assert "Register-ScheduledTask" not in script
