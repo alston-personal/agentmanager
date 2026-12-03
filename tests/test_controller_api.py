@@ -215,6 +215,9 @@ def test_windows_runtime_convergence_uses_full_archive_lkg_rollback_and_dual_res
     assert "PYTHONSAFEPATH" in script
     assert "Set-Location -LiteralPath $runtime" in script
     assert "Stop-Job" not in script
+    assert "Schedule.Service" in script
+    assert "heartbeat.json" in script
+    assert "recorded_at_epoch" in script
     assert "controller-lkg-auto-rollback" in script
     assert "Start-Process -FilePath $pyExe -WindowStyle Hidden" in script
     assert "Register-ScheduledTask" not in script

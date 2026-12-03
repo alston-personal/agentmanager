@@ -75,12 +75,11 @@
    - 同時相容有工作排程器權限節點（如 `VO10005870`）與受 GPO 限制無排程器權限節點（如 `vopc5750`），並相容平坦目錄與 `versions/<sha>` 結構。
 3. **保留獨立安全救援軌道**：
    - 確認 `scripts/windows/recovery_slot_runner.py`、`recovery_one_probe.py`、`thin_client_watchdog.ps1` 與 `user_runtime_watchdog.ps1` 完全不受 OTA 路徑改寫，保留獨立安全觀測與自動拉起防線。
-4. **證據層級聲明（PR #2414 Merged & Live Diagnosed / CWD Shadowing + WMI Stop-Job Fix In PR）**：
-   - PR #2414（`268d071baa639bacbb1e796483e8a9a755f7c8f6`）已 Squash 合併至 `main` 並部署至 Oracle `agentos-realm-fabric.service`（`/v1/health` 正常）。
-   - `vopc5750` 實機 OTA（`ota_268d071b_vopc5750`）與唯讀診斷（`diag2_vopc5750_1796282038`）確認該機 `runtime-convergence.json` 已轉為 `converged: true` 且 `watchdog_present: false`，但揭露其排程器 `AgentOS Thin Client` 啟動之 `WorkingDirectory`（`20261007T051153011Z`）內仍殘留 `2026-10-07` 舊版 `agentos_node/`，導致 Python `sys.path[0]`（CWD）持續遮蔽 `PYTHONPATH` 並回報舊版能力清單。
-   - `VO10005870` 實機觀察亦揭露於 WMI 卡死時，延遲腳本之 `Stop-Job`/`Remove-Job` 會同步阻塞約 6 分鐘等待 WMI COM 結束，加上無 WMI 時 `Get-Process` `$_.StartTime` 未設 `try/catch` 防護，於 `05:20:17Z` 誤觸發 `controller-lkg-auto-rollback` 回退至 `78a46df2`。
-   - 本變更直接於不觸動工作排程器（無 `Register-ScheduledTask`）前提下，修補既有 `agentos-thin-client-hidden.ps1` 加入 `Set-Location -LiteralPath $runtime` 與 `PYTHONSAFEPATH=1`、為隱蔽啟動補齊工作目錄切換、移除超時 WMI 工作之同步 `Stop-Job`/`Remove-Job` 阻塞，並為 `Get-Process` `$_.StartTime` 加上例外防護與 `Running` 備援。
-   - 最終 `vopc5750` 與 `VO10005870` 實機端對端心跳收斂驗證，須待本 PR 經人工核准合併與部署後執行。
+4. **證據層級聲明（vopc5750 Verified End-to-End / VO10005870 zh-TW Liveness Fix In PR）**：
+   - PR #2415（`0cc023e3eec5780de49b71e94db3118d5e83c8dc`）已 Squash 合併至 `main` 並部署至 Oracle `agentos-realm-fabric.service`（`/v1/health` 正常）。
+   - **`vopc5750` 實機端對端驗證全面通過**：`ota_0cc023e3_vopc5750` 回報成功（`ok=True`, `rc=0`），重啟後心跳（`07:23:14Z`–`07:24:44Z`）持續回報 `status="online"`、`runtime_status="converged"`、`source_commit="0cc023e3eec5780de49b71e94db3118d5e83c8dc"`，且能力清單完整更新為 29 項現代能力（含 `desktop.windows.tile`、`agent.executor.discover`），舊版 `2026-10-07` `WorkingDirectory` 遮蔽已徹底根除。
+   - **`VO10005870` 實機診斷與修復中（`diag3_VO10005870_1796282757`）**：證實該機為繁體中文 Windows（`zh-TW`），`schtasks.exe /Query` 輸出為 `狀態: 就緒` 而非英文 `Status: Running`，且 `AgentOS Thin Client` 排程以脫離方式啟動子進程後即回到 `COM_STATE=3 (Ready)`，而 `state\heartbeat.json`（`recorded_at_epoch`）確實於每次 Realm 心跳即時寫入；本變更改用語系無關之 `Schedule.Service` COM 狀態與 `state\heartbeat.json` 時間戳驗證重啟存活，避免 WMI 卡死時誤觸發 `controller-lkg-auto-rollback`。
+   - `VO10005870` 與其餘節點之最終端對端 OTA 驗證，須待本 PR 經人工核准合併與部署後執行。
 
 ---
 
