@@ -213,6 +213,12 @@ def test_windows_runtime_convergence_uses_full_archive_lkg_rollback_and_dual_res
     assert "controller-lkg-auto-rollback" in script
     assert "Start-Process -FilePath $pyExe -WindowStyle Hidden" in script
     assert "Register-ScheduledTask" not in script
+    assert "CreateToolhelp32Snapshot" in script
+    assert "schtasks.exe" in script
+    assert "Wait-Job" in script and "-Timeout 4" in script
+    main_part = script.split("$body=@'", 1)[0]
+    assert "Get-CimInstance" not in main_part
+    assert "Get-ScheduledTask" not in main_part
 
 
 def test_linux_runtime_convergence_uses_python_and_deferred_systemd_restart(tmp_path: Path) -> None:
