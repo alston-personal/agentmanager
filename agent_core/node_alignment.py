@@ -12,6 +12,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from agent_core.node_registry import NodeRegistry
 from agent_core.realm_fabric import RealmFabricStore
 
 
@@ -28,12 +29,22 @@ class NodeAlignmentEngine:
 
     依據身心合一與分散式治理守則，負責校準：
     1. 連線與心跳時效 (Transport & Heartbeat Freshness)
-    2. 版本與代碼同步 (Code & Version Parity)
+    2. 版本與代碼同步 (Code & Version Parity，串接 NodeRegistry 與 OTA 策略)
     3. 能力邊界與執行表面 (Capability & Surface Alignment)
     """
 
-    def __init__(self, fabric_store: Optional[RealmFabricStore] = None):
+    def __init__(
+        self,
+        fabric_store: Optional[RealmFabricStore] = None,
+        node_registry: Optional[NodeRegistry] = None,
+    ):
         self.fabric_store = fabric_store or RealmFabricStore()
+        if node_registry is not None:
+            self.node_registry: Optional[NodeRegistry] = node_registry
+        elif fabric_store is None:
+            self.node_registry = NodeRegistry()
+        else:
+            self.node_registry = None
         self.repo_root = Path(__file__).resolve().parent.parent
 
     def get_central_head_commit(self) -> str:
@@ -58,21 +69,40 @@ class NodeAlignmentEngine:
         now = datetime.now(timezone.utc)
         central_commit = self.get_central_head_commit()
 
+        registry_nodes: Dict[str, Dict[str, Any]] = {}
+        desired_ota_commit: Optional[str] = None
+        auto_converge: Optional[bool] = None
+        if self.node_registry is not None:
+            node_map = self.node_registry.node_map()
+            for item in node_map.get("nodes") or []:
+                nid = str(item.get("node_id") or "").strip()
+                if nid:
+                    registry_nodes[nid] = item
+            ota_policy = node_map.get("runtime_ota") or {}
+            desired_ota_commit = ota_policy.get("desired_source_commit") or None
+            if "auto_converge" in ota_policy:
+                auto_converge = bool(ota_policy.get("auto_converge"))
+
         report: Dict[str, Any] = {
             "schema": "agentos.node-alignment-receipt/v1",
             "aligned_at": _utc_now(),
             "central_commit": central_commit,
+            "desired_ota_commit": desired_ota_commit,
+            "auto_converge": auto_converge,
             "total_nodes": len(nodes),
             "nodes": {},
             "summary": {
                 "live": 0,
                 "stale": 0,
                 "offline": 0,
+                "drifted": 0,
+                "runtime_unknown": 0,
             },
             "anomalies": [],
         }
 
         for node_id, node_info in nodes.items():
+            reg = registry_nodes.get(node_id) or {}
             last_seen = node_info.get("last_seen_at")
             seconds_ago = None
             status = "offline"
@@ -106,8 +136,36 @@ class NodeAlignmentEngine:
                     "remediation": f"節點 {node_id} 處於離線狀態，若已棄用請自 Fabric 清理，若需恢復請執行 /join",
                 })
 
-            capabilities = list(node_info.get("capabilities", []))
-            node_platform = node_info.get("platform") or "unknown"
+            capabilities = list(reg.get("capabilities") or node_info.get("capabilities") or [])
+            node_platform = reg.get("platform") or node_info.get("platform") or "unknown"
+            runtime = dict(reg.get("runtime") or node_info.get("runtime") or {})
+            observed_commit = str(runtime.get("source_commit") or "").strip() or None
+            runtime_status = reg.get("runtime_status") or ("observed" if observed_commit else "unknown")
+
+            check_parity = (
+                self.node_registry is not None
+                or "runtime" in node_info
+                or "runtime" in reg
+            )
+            if check_parity and status == "live":
+                if not observed_commit:
+                    report["summary"]["runtime_unknown"] += 1
+                    report["anomalies"].append({
+                        "node_id": node_id,
+                        "kind": "RUNTIME_UNKNOWN",
+                        "central_commit": central_commit,
+                        "remediation": f"節點 {node_id} 缺少 runtime-provenance.json 版本標記，請透過 Controller 派發 node.runtime.converge 升級對齊",
+                    })
+                elif central_commit != "unknown" and observed_commit != central_commit:
+                    report["summary"]["drifted"] += 1
+                    report["anomalies"].append({
+                        "node_id": node_id,
+                        "kind": "VERSION_DRIFT",
+                        "observed_commit": observed_commit,
+                        "central_commit": central_commit,
+                        "desired_ota_commit": desired_ota_commit,
+                        "remediation": f"節點 {node_id} 運行版本 ({observed_commit[:8]}) 落後中樞 ({central_commit[:8]})，請觸發 OTA 收斂",
+                    })
 
             # 平台與能力常規檢驗
             if "vopc" in node_id.lower() or "win" in node_platform.lower():
@@ -124,6 +182,9 @@ class NodeAlignmentEngine:
                 "last_seen_at": last_seen,
                 "seconds_ago": round(seconds_ago, 1) if seconds_ago is not None else None,
                 "capabilities": capabilities,
+                "observed_commit": observed_commit,
+                "runtime_status": runtime_status,
+                "desired_ota_commit": desired_ota_commit,
                 "token_registered": bool(node_info.get("token_hash")),
             }
 

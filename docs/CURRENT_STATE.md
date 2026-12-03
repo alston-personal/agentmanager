@@ -66,6 +66,20 @@
 
 ---
 
+## 2026-12-03 — Linux Venv OTA 修復、Heartbeat 遙測誠實化與節點校準版本實測
+
+1. **Linux Venv OTA 斷鏈修復（`agent_core/controller_api.py`, `scripts/install_thin_client_linux.sh`）**：
+   - `ControllerService._runtime_convergence_task`（Linux）新增偵測 `~/.local/share/AgentOS/venv/bin/python` 並透過 `pip install --upgrade git+...@<source_commit>` 原地升級，同時保留 `.git` checkout 舊節點相容與 `runtime-provenance.json` 原子寫入（`timeout_seconds=240`）。
+   - `scripts/install_thin_client_linux.sh` 預設分支改對齊 `main`，並於安裝後寫入 `runtime-provenance.json`，避免新節點長期呈現 `runtime.status=unknown`。
+2. **移除 Heartbeat 自升級空殼宣稱（`agentos_node/thin_client_transport.py`, `docs/AGENTOS_NODE.md`）**：
+   - 明確定調 `ThinClientTransport._check_and_trigger_ota()` 僅為版本漂移遙測日誌；OTA 收斂之單一權威執行路徑為 Controller `runtime-ota.json` + `node.runtime.converge`。
+3. **跨節點校準引擎實測版本與能力（`agent_core/node_alignment.py`）**：
+   - `NodeAlignmentEngine` 改為讀取 `NodeRegistry.node_map()`（`nodes.json` + `runtime-ota.json`），實測回報真實 `capabilities`、識別 `RUNTIME_UNKNOWN` 與 `VERSION_DRIFT` 異常，不再僅依 `fabric.json` 誤報全數正常。
+4. **證據層級聲明（Implemented in PR / Pending Human Merge & Live Rollout）**：
+   - 本變更已完成單元測試與本地 `node_alignment.py` 實機異常偵測驗證；Oracle `realm-fabric` 部署、`runtime-ota.json` 切換及 `dqa03restore`/`dqa03backup` 遠端實機 OTA 驗收，須待 PR 經人工核准合併後執行。
+
+---
+
 ## 2026-11-27 — Cross-Node Alignment Engine & Alignment Skill (PR #2397)
 
 1. **Cross-Node Alignment Engine (`agent_core/node_alignment.py`)**:
@@ -144,9 +158,9 @@
    - 解決邊緣節點直接發動 Git Commit/Push 到遠端 `fabric.json` 導致 Central Oracle Core 記憶體未同步的架構衝突。
    - 實裝 `POST /v1/tasks` 端點，支援邊緣節點（例如 `vopc5750`）透過驗證的 Node Token 直接向目標節點（例如 `dqa03restore`）派工，即時寫入 Central Fabric 記憶體與磁碟，保證 Long-polling 端點零延遲喚醒。
    - 提供 `agentos-client dispatch --target-node <node_id> --task-file <file>` CLI 指令與 `ThinClientTransport.dispatch_task()`。
-2. **Thin-Client Heartbeat OTA Target Convergence**:
+2. **Thin-Client Heartbeat OTA Drift Telemetry**:
    - Central RealmServer 於 `POST /v1/heartbeat` 回傳 `target_release_commit` 與 `target_release_ref`。
-   - Thin-Client 檢測本地 `runtime-provenance.json` 版本，若落後則提示並支援安全原地收斂升級。
+   - Thin-Client 透過 `_check_and_trigger_ota()` 比較本地 `runtime-provenance.json` 並記錄漂移遙測日誌；實際原地升級由 Controller 透過 `node.runtime.converge` 執行（詳見 2026-12-03 條目）。
    - 通過 `tests/test_realm_task_dispatch_api.py` 單元測試驗證。
 
 ---

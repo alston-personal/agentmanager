@@ -1,0 +1,66 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-20261203-LINUX-VENV-OTA-AND-ALIGNMENT-REALITY",
+  "goal": "修復 Linux venv Thin Client OTA 斷鏈、移除 Heartbeat 自升級空殼宣稱，並讓 NodeAlignmentEngine 串接 NodeRegistry 實測跨節點版本與能力落差",
+  "risk_tier": "high",
+  "phase": "implementation",
+  "status": "in-progress",
+  "ready_for_implementation": true,
+  "review_status": "reviewed",
+  "reviewers": [
+    "alston",
+    "antigravity.planner"
+  ],
+  "evidence_refs": [
+    "tests/test_controller_api.py",
+    "tests/test_runtime_ota.py",
+    "tests/test_node_alignment.py",
+    "tests/test_realm_task_dispatch_api.py",
+    "docs/AGENTOS_NODE.md",
+    "docs/CURRENT_STATE.md",
+    "scripts/documentation_reality_guard.py",
+    "scripts/systemic_engineering_preflight.py"
+  ],
+  "scope_inventory": [
+    "agent_core/controller_api.py：Linux node.runtime.converge 優先偵測 ~/.local/share/AgentOS/venv/bin/python 並執行 pip install --upgrade，保留 .git 舊路徑相容與原子寫入 runtime-provenance.json",
+    "scripts/install_thin_client_linux.sh：預設 REF 對齊 main，安裝後解析 VCS commit 寫入 runtime-provenance.json",
+    "agentos_node/thin_client_transport.py：將 _check_and_trigger_ota 更正為純漂移遙測記錄，明確指向 Controller node.runtime.converge 單一權威 OTA 路徑",
+    "agent_core/node_alignment.py：串接 NodeRegistry.node_map() 與 RuntimeOTAPolicyStore，實測真實 capabilities、RUNTIME_UNKNOWN 與 VERSION_DRIFT",
+    "tests/ 與 docs/ 同步補齊測試與事實陳述"
+  ],
+  "existing_capabilities": [
+    "ControllerService._runtime_convergence_task 與 RuntimeOTAPolicyStore 既有簽發與原子發布機制",
+    "NodeRegistry.node_map() 既有 nodes.json 讀取與 RuntimeOTAPolicyStore.annotate_node 狀態標註",
+    "ThinClientTransport.heartbeat 與 observe_runtime() 版本回報通道"
+  ],
+  "authority_map": [
+    "GitHub protected branch 人工核准：main 分支合併權限（AWAITING_HUMAN_APPROVAL）",
+    "Oracle Operator 部署權限：合併後更新 realm-fabric 執行體與 runtime-ota.json"
+  ],
+  "failure_modes": [
+    "Linux pip upgrade 逾時或失敗：提高任務逾時至 240 秒，失敗時保留既有 venv 不寫入偽造 provenance",
+    "未安裝 venv 也無 .git 目錄：fail-closed 擲出 agentos_linux_runtime_missing",
+    "NodeAlignmentEngine 僅傳入 mocked fabric_store 的舊測試：僅於提供 node_registry 或預設實機模式時啟用版本比對，避免破壞既有契約測試"
+  ],
+  "unknowns": [
+    "Windows OTA 仍沿用固定檔案清單（controller_api.py L238-L257），待後續單獨 PR 與 versions/<sha> 架構對齊",
+    "合併與重啟 realm-fabric 前，dqa03restore 與 dqa03backup 尚未執行實機遠端 OTA 驗收"
+  ],
+  "implementation_plan": [
+    "更新 ControllerService._runtime_convergence_task Linux 分支以同時支援 venv pip 與舊版 git checkout",
+    "更新 scripts/install_thin_client_linux.sh 預設 REF 與 provenance 記錄",
+    "修正 ThinClientTransport._check_and_trigger_ota 文件與遙測訊息，消除自升級假象",
+    "更新 NodeAlignmentEngine 串接 NodeRegistry 實測版本與能力落差",
+    "補齊單元測試、更新權威文檔並執行全部守衛"
+  ],
+  "verification_plan": [
+    "pytest tests/test_controller_api.py tests/test_runtime_ota.py tests/test_node_alignment.py tests/test_realm_task_dispatch_api.py tests/test_thin_client_transport.py -v",
+    "python3 agent_core/node_alignment.py",
+    "python3 scripts/documentation_reality_guard.py --worktree",
+    "python3 scripts/systemic_engineering_preflight.py --base origin/main",
+    "bash -n scripts/install_thin_client_linux.sh"
+  ],
+  "rollback_plan": [
+    "透過 git revert 回退本 PR；尚未合併與部署前對線上 Oracle 服務零影響"
+  ]
+}

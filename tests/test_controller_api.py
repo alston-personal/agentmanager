@@ -213,6 +213,29 @@ def test_linux_runtime_convergence_uses_python_and_deferred_systemd_restart(tmp_
     assert 'agentos-thin-client.service' in script
     assert 'start_new_session=True' in script
     assert 'agentos_single_owner_convergence=DEFERRED' in script
+    assert task['timeout_seconds'] == 240
+    compile(script, '<linux_ota>', 'exec')
+
+
+def test_linux_runtime_convergence_supports_venv_pip_upgrade(tmp_path: Path) -> None:
+    fabric, node_token = _online_fabric(tmp_path, platform_name='Linux')
+    controller = ControllerService(fabric)
+    commit = 'c' * 40
+    result = controller.dispatch('node-a', {
+        'action': 'node.runtime.converge',
+        'source_commit': commit,
+        'source_ref': 'main',
+    })
+    assert result['action'] == 'node.runtime.converge'
+    queued = fabric.pull_tasks('node-a', node_token)
+    assert len(queued) == 1
+    task = queued[0]
+    script = task['argv'][-1]
+    assert ".local/share/AgentOS/venv/bin/python" in script
+    assert f"git+https://github.com/alston-personal/agentmanager.git@{{source_commit}}" in script
+    assert "controller-single-owner-converge-venv" in script
+    assert "agentos_linux_runtime_missing" in script
+    compile(script, '<linux_venv_ota>', 'exec')
 
 
 def test_runtime_convergence_requires_node_workspace_authority(tmp_path: Path) -> None:
