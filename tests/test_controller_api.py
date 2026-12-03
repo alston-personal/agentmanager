@@ -201,10 +201,13 @@ def test_windows_runtime_convergence_uses_full_archive_lkg_rollback_and_dual_res
     queued = fabric.pull_tasks('node-a', node_token)
     assert len(queued) == 1
     task = queued[0]
-    assert task['timeout_seconds'] == 180
+    assert task['timeout_seconds'] == 120
     script = task['argv'][-1]
     assert f"https://github.com/alston-personal/agentmanager/archive/{commit}.zip" in script
-    assert "Expand-Archive" in script
+    assert "zipfile.ZipFile" in script
+    assert "agentos_node/" in script
+    assert "agent_core/" in script
+    assert "Expand-Archive" not in script
     assert "candidate_import=PASS" in script
     assert "last-known-good.json" in script
     assert "controller-lkg-auto-rollback" in script

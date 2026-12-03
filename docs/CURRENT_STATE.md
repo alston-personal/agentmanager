@@ -76,7 +76,8 @@
 3. **保留獨立安全救援軌道**：
    - 確認 `scripts/windows/recovery_slot_runner.py`、`recovery_one_probe.py`、`thin_client_watchdog.ps1` 與 `user_runtime_watchdog.ps1` 完全不受 OTA 路徑改寫，保留獨立安全觀測與自動拉起防線。
 4. **證據層級聲明（Implemented in PR / Pending Human Merge & Live Rollout）**：
-   - 已通過契約與單元測試驗證；Oracle `realm-fabric` 部署及 `VO10005870` / `vopc5750` 實機 OTA 驗收，須待 PR 經人工核准合併後執行。
+   - `VO10005870` 首次實機金絲雀派發（`ota_a28d27fb_VO10005870`）證明隔離保護有效（節點於 120s 逾時後仍安全在線於 `418fba73`），同時暴露 PowerShell 5.1 `Expand-Archive` 解壓整包過慢且受 `policy.json` `max_timeout_seconds=120` 限制；後續已改用 Python `zipfile` 僅選擇性解壓縮 `agentos_node/` 與 `agent_core/`（對齊 `timeout_seconds=120`），並將 `agent_core/controller_api.py` 納入 `deploy-realm-fabric-core.yml` 自動部署路徑。
+   - Oracle `realm-fabric` 部署及 `VO10005870` / `vopc5750` 實機 OTA 成功驗收，須待對應 PR 經人工核准合併後執行。
 
 ---
 

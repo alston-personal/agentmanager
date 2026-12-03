@@ -1,0 +1,56 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-20261203-WINDOWS-OTA-FAST-SELECTIVE-EXTRACT",
+  "goal": "解決 VO10005870 實機金絲雀 OTA 因 PowerShell Expand-Archive 觸發 120 秒 policy.json 上限逾時的問題，改用 Python zipfile 僅選擇性解壓縮 agentos_node/ 與 agent_core/（防 zip-slip），並將 controller_api.py 納入 deploy-realm-fabric-core.yml 自動部署觸發條件",
+  "risk_tier": "high",
+  "phase": "implementation",
+  "status": "in-progress",
+  "ready_for_implementation": true,
+  "review_status": "reviewed",
+  "reviewers": [
+    "alston",
+    "antigravity.planner"
+  ],
+  "evidence_refs": [
+    "tests/test_controller_api.py",
+    "tests/test_runtime_ota.py",
+    "tests/test_windows_transactional_ota_contract.py",
+    "tests/test_runtime_ota_download_integrity.py",
+    "docs/CURRENT_STATE.md",
+    "scripts/documentation_reality_guard.py",
+    "scripts/systemic_engineering_preflight.py"
+  ],
+  "scope_inventory": [
+    "agent_core/controller_api.py：Windows node.runtime.converge 改以 Python urllib + zipfile.ZipFile 僅選擇性解壓縮 agentos_node/ 與 agent_core/，將 timeout_seconds 對齊 Windows policy.json 上限 120 秒",
+    ".github/workflows/deploy-realm-fabric-core.yml：於 push.paths 與 pull_request.paths 補入 agent_core/controller_api.py",
+    "tests/test_controller_api.py 與 docs/CURRENT_STATE.md 同步驗證與實機證據紀錄"
+  ],
+  "existing_capabilities": [
+    "沿用既有 candidate_import=PASS 預檢、last-known-good.json 自動回滾與雙模重啟機制",
+    "沿用 deploy-realm-fabric-core.yml 既有的原子部署與健康驗收管線"
+  ],
+  "authority_map": [
+    "GitHub protected branch 人工核准：main 分支合併權限（AWAITING_HUMAN_APPROVAL）",
+    "Oracle 自動部署權限：合併後由 Deploy Realm Fabric Core 更新實機"
+  ],
+  "failure_modes": [
+    "ZIP 內含路徑穿越成員（.. 或絕對路徑）：由 unsafe_zip_member / unsafe_zip_target 檢查 fail-closed 中止",
+    "下載失敗或解壓縮異常：在 $env:TEMP 階段失敗，絕不改動現行 $install 與運作進程（已於 VO10005870 實機逾時案例驗證零停機）"
+  ],
+  "unknowns": [
+    "VO10005870 與 vopc5750 之實機 OTA 成功驗收須待本 PR 合併並部署 Oracle realm-fabric 後執行"
+  ],
+  "implementation_plan": [
+    "將 agent_core/controller_api.py Windows 分支的 Expand-Archive 替換為 Python zipfile 選擇性解壓縮並調整 timeout_seconds=120",
+    "於 .github/workflows/deploy-realm-fabric-core.yml 加入 agent_core/controller_api.py",
+    "更新單元測試、補齊 CURRENT_STATE.md 與 preflight 紀錄並執行驗證"
+  ],
+  "verification_plan": [
+    "PYTHONPATH=. python3 -m pytest tests/test_controller_api.py tests/test_runtime_ota.py tests/test_windows_transactional_ota_contract.py tests/test_runtime_ota_download_integrity.py -v",
+    "python3 scripts/documentation_reality_guard.py --worktree",
+    "python3 scripts/systemic_engineering_preflight.py --base origin/main"
+  ],
+  "rollback_plan": [
+    "透過 git revert 回退本 PR；尚未合併與部署前對線上節點零影響"
+  ]
+}

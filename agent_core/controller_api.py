@@ -263,26 +263,50 @@ if($runningProc -and $runningProc.ExecutablePath -and (Test-Path -LiteralPath $r
 }
 if(-not $pyExe -or -not(Test-Path -LiteralPath $pyExe)){ throw 'python_executable_missing' }
 
-# Download full immutable commit archive so new modules are never missed
+# Download immutable commit archive and selectively extract only agentos_node/ and agent_core/ via Python zipfile
 $tmpRoot=Join-Path $env:TEMP ('agentos-ota-SOURCE_COMMIT-'+(Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss'))
 $zipPath=Join-Path $tmpRoot 'repo.zip'
-$extractDir=Join-Path $tmpRoot 'extract'
-New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
+$archiveUrl='https://github.com/alston-personal/agentmanager/archive/SOURCE_COMMIT.zip'
+New-Item -ItemType Directory -Force -Path $tmpRoot | Out-Null
+$extractPy=@'
+import os, shutil, sys, urllib.request, zipfile
+from pathlib import Path
+
+url, zip_path, dest_dir = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+req = urllib.request.Request(url, headers={'Cache-Control': 'no-cache', 'User-Agent': 'AgentOS-OTA/1.0'})
+with urllib.request.urlopen(req, timeout=60) as resp, open(zip_path, 'wb') as out:
+    shutil.copyfileobj(resp, out)
+
+if dest_dir.exists():
+    shutil.rmtree(dest_dir, ignore_errors=True)
+dest_dir.mkdir(parents=True, exist_ok=True)
+dest_resolved = dest_dir.resolve()
+
+with zipfile.ZipFile(zip_path, 'r') as zf:
+    for info in zf.infolist():
+        if info.is_dir():
+            continue
+        parts = info.filename.split('/', 1)
+        if len(parts) < 2:
+            continue
+        rel = parts[1]
+        if not (rel.startswith('agentos_node/') or rel.startswith('agent_core/')):
+            continue
+        rel_path = Path(rel)
+        if rel_path.is_absolute() or '..' in rel_path.parts:
+            raise SystemExit(f'unsafe_zip_member:{info.filename}')
+        target = (dest_dir / rel_path).resolve()
+        if not str(target).startswith(str(dest_resolved) + os.sep):
+            raise SystemExit(f'unsafe_zip_target:{info.filename}')
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with zf.open(info, 'r') as src, open(target, 'wb') as dst:
+            shutil.copyfileobj(src, dst)
+'@
 try{
-  $archiveUrl='https://github.com/alston-personal/agentmanager/archive/SOURCE_COMMIT.zip'
-  Invoke-WebRequest -UseBasicParsing -Headers @{'Cache-Control'='no-cache'} -Uri $archiveUrl -OutFile $zipPath
-  Expand-Archive -LiteralPath $zipPath -DestinationPath $extractDir -Force
-  $rootDir=Get-ChildItem -LiteralPath $extractDir -Directory | Select-Object -First 1
-  if($null -eq $rootDir){ throw 'archive_extract_empty' }
-  $extractedRoot=$rootDir.FullName
+  & $pyExe -c $extractPy $archiveUrl $zipPath $candidate
+  if($LASTEXITCODE -ne 0){ throw 'archive_selective_extract_failed' }
   foreach($req in @('agentos_node/runtime_provenance.py','agentos_node/client_cli.py')){
-    if(-not(Test-Path -LiteralPath (Join-Path $extractedRoot ($req -replace '/','\\')))){ throw "missing $req in archive" }
-  }
-  Remove-Item -Recurse -Force $candidate -ErrorAction SilentlyContinue
-  New-Item -ItemType Directory -Force -Path $candidate | Out-Null
-  Copy-Item -Recurse -Force (Join-Path $extractedRoot 'agentos_node') (Join-Path $candidate 'agentos_node')
-  if(Test-Path -LiteralPath (Join-Path $extractedRoot 'agent_core')){
-    Copy-Item -Recurse -Force (Join-Path $extractedRoot 'agent_core') (Join-Path $candidate 'agent_core')
+    if(-not(Test-Path -LiteralPath (Join-Path $candidate ($req -replace '/','\\')))){ throw "missing $req in archive" }
   }
 }finally{
   Remove-Item -Recurse -Force $tmpRoot -ErrorAction SilentlyContinue
@@ -473,7 +497,7 @@ Write-Output 'agentos_source_commit=SOURCE_COMMIT'
                 'executable': 'powershell',
                 'argv': ['-NoProfile', '-NonInteractive', '-Command', script],
                 'cwd': str(cwd),
-                'timeout_seconds': 180,
+                'timeout_seconds': 120,
                 'cognition_ids_used': [],
             }
 
