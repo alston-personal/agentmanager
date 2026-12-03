@@ -426,6 +426,8 @@ if($hasFlat){
 }
 $cmdLines=@(
   '@echo off'
+  'set "PYTHONSAFEPATH=1"'
+  ('cd /d "{0}"' -f $candidate)
   ('set "PYTHONPATH={0}"' -f $candidate)
   ('set "AGENTOS_CLIENT_HOME={0}"' -f $state)
   ('set "AGENTOS_RUNTIME_PROVENANCE={0}"' -f $provPath)
@@ -446,6 +448,17 @@ $prov=[ordered]@{
 [System.IO.File]::WriteAllText($currentFile,$prov,(New-Object System.Text.UTF8Encoding($false)))
 $candProvPath=Join-Path $candidate 'runtime-provenance.json'
 [System.IO.File]::WriteAllText($candProvPath,$prov,(New-Object System.Text.UTF8Encoding($false)))
+Get-ChildItem -Path $install -Filter 'agentos-thin-client-hidden.ps1' -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+  try{
+    $hTxt=Get-Content -Raw -LiteralPath $_.FullName
+    if($hTxt -match 'current\.json' -and $hTxt -notmatch 'PYTHONSAFEPATH' -and $hTxt.Contains('$env:PYTHONPATH=$runtime')){
+      $nl="`r`n"
+      $repl='Set-Location -LiteralPath $runtime'+$nl+'$env:PYTHONSAFEPATH="1"'+$nl+'$env:PYTHONPATH=$runtime'
+      $patched=$hTxt.Replace('$env:PYTHONPATH=$runtime',$repl)
+      [System.IO.File]::WriteAllText($_.FullName,$patched,(New-Object System.Text.UTF8Encoding($false)))
+    }
+  }catch{}
+}
 
 $taskName='AgentOS Thin Client'
 $watchdogName='AgentOS Thin Client Watchdog'
@@ -486,9 +499,8 @@ $old=@()
 if(Wait-Job $wmiJob -Timeout 4){
   $wmiOk=$true
   $old=@(Receive-Job $wmiJob -ErrorAction SilentlyContinue)
+  Remove-Job $wmiJob -Force -ErrorAction SilentlyContinue
 }
-Stop-Job $wmiJob -ErrorAction SilentlyContinue
-Remove-Job $wmiJob -Force -ErrorAction SilentlyContinue
 
 if($hasTask){
   $ErrorActionPreference='Continue'
@@ -520,15 +532,16 @@ if($hasTask){
       $qOut=(& schtasks.exe /Query /TN $taskName /FO LIST 2>$null | Out-String)
       $ErrorActionPreference='Stop'
       if($qOut -match '(?im)Status:\s*Running'){ $state='Running'; break }
-      $fresh=@(Get-Process -Name python,pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $parentPid -and $_.StartTime -ge $restartAt })
+      $fresh=@(Get-Process -Name python,pythonw -ErrorAction SilentlyContinue | Where-Object { try{ $_.Id -ne $parentPid -and $_.StartTime -ge $restartAt }catch{ $false } })
       if($fresh.Count -ge 1){ $state='Running'; break }
     }
   }
 }else{
+  $env:PYTHONSAFEPATH='1'
   $env:PYTHONPATH=$candidate
   $env:AGENTOS_CLIENT_HOME=$stateDir
   $env:AGENTOS_RUNTIME_PROVENANCE=$provPath
-  Start-Process -FilePath $pyExe -WindowStyle Hidden -ArgumentList @('-m','agentos_node.client_cli','run')
+  Start-Process -FilePath $pyExe -WindowStyle Hidden -WorkingDirectory $candidate -ArgumentList @('-m','agentos_node.client_cli','run')
   Start-Sleep -Seconds 5
 }
 $clients=@()
@@ -541,11 +554,13 @@ if($wmiOk){
   }
   if(Wait-Job $cJob -Timeout 4){
     $clients=@(Receive-Job $cJob -ErrorAction SilentlyContinue)
+    Remove-Job $cJob -Force -ErrorAction SilentlyContinue
   }
-  Stop-Job $cJob -ErrorAction SilentlyContinue
-  Remove-Job $cJob -Force -ErrorAction SilentlyContinue
 }else{
-  $clients=@(Get-Process -Name python,pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $parentPid -and $_.StartTime -ge $restartAt })
+  $clients=@(Get-Process -Name python,pythonw -ErrorAction SilentlyContinue | Where-Object { try{ $_.Id -ne $parentPid -and $_.StartTime -ge $restartAt }catch{ $false } })
+  if($clients.Count -eq 0 -and $hasTask -and $state -eq 'Running'){
+    $clients=@(Get-Process -Name python,pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $parentPid })
+  }
 }
 $rolledBack=$false
 if($clients.Count -eq 0 -and (Test-Path -LiteralPath $lkgFile)){
@@ -579,10 +594,11 @@ if($clients.Count -eq 0 -and (Test-Path -LiteralPath $lkgFile)){
           $ErrorActionPreference='Stop'
         }
       }else{
+        $env:PYTHONSAFEPATH='1'
         $env:PYTHONPATH=[string]$lkg.path
         $env:AGENTOS_CLIENT_HOME=$stateDir
         $env:AGENTOS_RUNTIME_PROVENANCE=$provPath
-        Start-Process -FilePath $pyExe -WindowStyle Hidden -ArgumentList @('-m','agentos_node.client_cli','run')
+        Start-Process -FilePath $pyExe -WindowStyle Hidden -WorkingDirectory ([string]$lkg.path) -ArgumentList @('-m','agentos_node.client_cli','run')
       }
     }
   }catch{}

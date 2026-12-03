@@ -75,10 +75,12 @@
    - 同時相容有工作排程器權限節點（如 `VO10005870`）與受 GPO 限制無排程器權限節點（如 `vopc5750`），並相容平坦目錄與 `versions/<sha>` 結構。
 3. **保留獨立安全救援軌道**：
    - 確認 `scripts/windows/recovery_slot_runner.py`、`recovery_one_probe.py`、`thin_client_watchdog.ps1` 與 `user_runtime_watchdog.ps1` 完全不受 OTA 路徑改寫，保留獨立安全觀測與自動拉起防線。
-4. **證據層級聲明（VO10005870 Verified / vopc5750 Candidate Provenance Fix In PR）**：
-   - `VO10005870` 實機診斷（`process.inspect` 15 秒逾時）確認該機 Windows WMI/CIM 服務（`Winmgmt`）處於阻塞狀態；經合併之無 WMI 主腳本與 4 秒 `Wait-Job` 備援後，於 `14a82ed43106af3307692390be90b1eb31a79baf` 執行 `VO10005870` 實機零接觸 OTA 已驗證成功（`agentos_watchdog_preserved=PASS`，延遲重啟後心跳回報 `runtime_status="converged"` 且路徑為 `versions\14a82ed43106af3307692390be90b1eb31a79baf`）。
-   - `vopc5750` 實機 OTA 與唯讀診斷（`diag_vopc5750_1796275167`）確認該機已實際切換運行於 `versions\14a82ed43106af3307692390be90b1eb31a79baf`，但因版本化啟動器將 `AGENTOS_RUNTIME_PROVENANCE` 指向 `$candidate\runtime-provenance.json` 而非根目錄 `$install\runtime-provenance.json`，且該機未註冊 Watchdog 導致 `$converged` 誤判為 `false`；本變更同步補齊候選目錄及 LKG 回滾目錄的 `runtime-provenance.json` 寫入，並修正無 Watchdog 排程啟動節點的收斂狀態判定。
-   - Oracle `realm-fabric` 自動部署與 `vopc5750` 最終端對端心跳驗證，須待對應 PR 經人工核准合併後執行。
+4. **證據層級聲明（PR #2414 Merged & Live Diagnosed / CWD Shadowing + WMI Stop-Job Fix In PR）**：
+   - PR #2414（`268d071baa639bacbb1e796483e8a9a755f7c8f6`）已 Squash 合併至 `main` 並部署至 Oracle `agentos-realm-fabric.service`（`/v1/health` 正常）。
+   - `vopc5750` 實機 OTA（`ota_268d071b_vopc5750`）與唯讀診斷（`diag2_vopc5750_1796282038`）確認該機 `runtime-convergence.json` 已轉為 `converged: true` 且 `watchdog_present: false`，但揭露其排程器 `AgentOS Thin Client` 啟動之 `WorkingDirectory`（`20261007T051153011Z`）內仍殘留 `2026-10-07` 舊版 `agentos_node/`，導致 Python `sys.path[0]`（CWD）持續遮蔽 `PYTHONPATH` 並回報舊版能力清單。
+   - `VO10005870` 實機觀察亦揭露於 WMI 卡死時，延遲腳本之 `Stop-Job`/`Remove-Job` 會同步阻塞約 6 分鐘等待 WMI COM 結束，加上無 WMI 時 `Get-Process` `$_.StartTime` 未設 `try/catch` 防護，於 `05:20:17Z` 誤觸發 `controller-lkg-auto-rollback` 回退至 `78a46df2`。
+   - 本變更直接於不觸動工作排程器（無 `Register-ScheduledTask`）前提下，修補既有 `agentos-thin-client-hidden.ps1` 加入 `Set-Location -LiteralPath $runtime` 與 `PYTHONSAFEPATH=1`、為隱蔽啟動補齊工作目錄切換、移除超時 WMI 工作之同步 `Stop-Job`/`Remove-Job` 阻塞，並為 `Get-Process` `$_.StartTime` 加上例外防護與 `Running` 備援。
+   - 最終 `vopc5750` 與 `VO10005870` 實機端對端心跳收斂驗證，須待本 PR 經人工核准合併與部署後執行。
 
 ---
 
