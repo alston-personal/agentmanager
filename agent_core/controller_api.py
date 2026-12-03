@@ -512,6 +512,9 @@ foreach($proc in $old){ Stop-Process -Id $proc.ProcessId -Force -ErrorAction Sil
 if($parentPid -gt 0){ Stop-Process -Id $parentPid -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Seconds 3
 $restartAt=(Get-Date).AddSeconds(-2)
+$restartEpoch=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 1
+$hbFile=Join-Path $stateDir 'heartbeat.json'
+$hbFresh=$false
 $state='HiddenProcess'
 if($hasTask){
   if($wmiOk){
@@ -522,18 +525,24 @@ if($hasTask){
     $ErrorActionPreference='Stop'
   }
   $state='Unknown'
-  for($i=0;$i -lt 12;$i++){
-    Start-Sleep -Seconds 1
+  for($i=0;$i -lt 15;$i++){
+    Start-Sleep -Seconds 2
+    if(Test-Path -LiteralPath $hbFile){
+      try{
+        $hb=Get-Content -Raw -LiteralPath $hbFile | ConvertFrom-Json
+        if([double]$hb.recorded_at_epoch -ge $restartEpoch){ $hbFresh=$true; $state='Running'; break }
+      }catch{}
+    }
     if($wmiOk){
       $state=[string](Get-ScheduledTask -TaskName $taskName -ErrorAction Stop).State
       if($state -eq 'Running'){ break }
     }else{
-      $ErrorActionPreference='Continue'
-      $qOut=(& schtasks.exe /Query /TN $taskName /FO LIST 2>$null | Out-String)
-      $ErrorActionPreference='Stop'
-      if($qOut -match '(?im)Status:\s*Running'){ $state='Running'; break }
-      $fresh=@(Get-Process -Name python,pythonw -ErrorAction SilentlyContinue | Where-Object { try{ $_.Id -ne $parentPid -and $_.StartTime -ge $restartAt }catch{ $false } })
-      if($fresh.Count -ge 1){ $state='Running'; break }
+      try{
+        $sched=New-Object -ComObject Schedule.Service
+        $sched.Connect()
+        $tState=[int]$sched.GetFolder('\').GetTask($taskName).State
+        if($tState -eq 4){ $state='Running' }
+      }catch{}
     }
   }
 }else{
@@ -542,7 +551,15 @@ if($hasTask){
   $env:AGENTOS_CLIENT_HOME=$stateDir
   $env:AGENTOS_RUNTIME_PROVENANCE=$provPath
   Start-Process -FilePath $pyExe -WindowStyle Hidden -WorkingDirectory $candidate -ArgumentList @('-m','agentos_node.client_cli','run')
-  Start-Sleep -Seconds 5
+  for($i=0;$i -lt 10;$i++){
+    Start-Sleep -Seconds 2
+    if(Test-Path -LiteralPath $hbFile){
+      try{
+        $hb=Get-Content -Raw -LiteralPath $hbFile | ConvertFrom-Json
+        if([double]$hb.recorded_at_epoch -ge $restartEpoch){ $hbFresh=$true; break }
+      }catch{}
+    }
+  }
 }
 $clients=@()
 if($wmiOk){
@@ -556,7 +573,11 @@ if($wmiOk){
     $clients=@(Receive-Job $cJob -ErrorAction SilentlyContinue)
     Remove-Job $cJob -Force -ErrorAction SilentlyContinue
   }
-}else{
+}
+if($clients.Count -eq 0 -and $hbFresh){
+  $clients=@([pscustomobject]@{ ProcessId=0; Source='local-heartbeat' })
+}
+if($clients.Count -eq 0 -and -not $wmiOk){
   $clients=@(Get-Process -Name python,pythonw -ErrorAction SilentlyContinue | Where-Object { try{ $_.Id -ne $parentPid -and $_.StartTime -ge $restartAt }catch{ $false } })
   if($clients.Count -eq 0 -and $hasTask -and $state -eq 'Running'){
     $clients=@(Get-Process -Name python,pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $parentPid })

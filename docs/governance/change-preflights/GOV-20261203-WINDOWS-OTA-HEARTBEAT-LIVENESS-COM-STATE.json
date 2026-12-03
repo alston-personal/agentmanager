@@ -1,0 +1,55 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-20261203-WINDOWS-OTA-HEARTBEAT-LIVENESS-COM-STATE",
+  "goal": "修正繁體中文 Windows（VO10005870）下 schtasks /Query 本地化輸出（狀態: 就緒）與排程器脫離啟動造成的 LKG 誤回滾：改以 state\\heartbeat.json（recorded_at_epoch）即時心跳標記與語系無關的 Schedule.Service COM 狀態驗證重啟存活",
+  "risk_tier": "high",
+  "phase": "implementation",
+  "status": "in-progress",
+  "ready_for_implementation": true,
+  "review_status": "reviewed",
+  "reviewers": [
+    "alston",
+    "antigravity.planner"
+  ],
+  "evidence_refs": [
+    "tests/test_controller_api.py",
+    "tests/test_runtime_ota.py",
+    "tests/test_windows_transactional_ota_contract.py",
+    "tests/test_runtime_ota_download_integrity.py",
+    "docs/CURRENT_STATE.md",
+    "scripts/documentation_reality_guard.py",
+    "scripts/systemic_engineering_preflight.py"
+  ],
+  "scope_inventory": [
+    "agent_core/controller_api.py：於延遲重啟階段導入 $restartEpoch 與 state\\heartbeat.json ($hb.recorded_at_epoch >= $restartEpoch) 實測心跳驗活，不再單純依賴 Get-Process 或英文 schtasks /Query 字串",
+    "agent_core/controller_api.py：於無 WMI 備援下以 Schedule.Service COM ($tState -eq 4) 取代英文正則 Status:\\s*Running，支援繁體中文等任意 Windows 語系",
+    "tests/test_controller_api.py 與 docs/CURRENT_STATE.md：補齊 Schedule.Service / heartbeat.json / recorded_at_epoch 斷言，並記錄 vopc5750 端對端收斂成功與 VO10005870 診斷證據"
+  ],
+  "existing_capabilities": [
+    "沿用 vopc5750 已驗證通過之 PYTHONSAFEPATH=1 / Set-Location 修補、候選目錄 runtime-provenance.json 與非阻塞 WMI Wait-Job",
+    "沿用獨立安全恢復通道與 last-known-good.json 自動回滾保護"
+  ],
+  "authority_map": [
+    "GitHub protected branch 人工核准：main 分支合併權限（AWAITING_HUMAN_APPROVAL）",
+    "Oracle 自動部署權限：合併後更新 realm-fabric 並執行 VO10005870 端對端驗證"
+  ],
+  "failure_modes": [
+    "繁體中文 Windows schtasks /Query 輸出為「狀態: 就緒／執行中」（由 diag3_VO10005870_1796282757 實證），且排程任務脫離啟動後 COM State 回到 3 (Ready)；僅檢查英文 Status: Running 或 Get-Process 會於 WMI 阻塞節點誤判失敗並觸發 LKG 回滾",
+    "若重啟後 30 秒內 state\\heartbeat.json 未更新且 WMI/Get-Process 亦查無進程，$clients.Count 仍為 0，確保真正失敗時 LKG 自動回滾依舊有效"
+  ],
+  "unknowns": [
+    "VO10005870 於本 PR 合併部署後之實機 OTA 收斂驗證尚待執行"
+  ],
+  "implementation_plan": [
+    "修改 agent_core/controller_api.py 延遲重啟驗證邏輯為 heartbeat.json + Schedule.Service COM",
+    "補充 tests/test_controller_api.py 斷言並更新 docs/CURRENT_STATE.md 與本 preflight"
+  ],
+  "verification_plan": [
+    "PYTHONPATH=. python3 -m pytest tests/test_controller_api.py tests/test_runtime_ota.py tests/test_windows_transactional_ota_contract.py tests/test_runtime_ota_download_integrity.py -v",
+    "python3 scripts/documentation_reality_guard.py --worktree",
+    "python3 scripts/systemic_engineering_preflight.py --base origin/main"
+  ],
+  "rollback_plan": [
+    "透過 git revert 回退本 PR；未經人工核准合併前對線上環境零影響"
+  ]
+}
