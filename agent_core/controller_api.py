@@ -238,35 +238,128 @@ class ControllerService:
         if platform_name == 'Windows':
             script = r'''$ErrorActionPreference='Stop'
 $install=Join-Path $env:LOCALAPPDATA 'AgentOS'
-$base='https://raw.githubusercontent.com/alston-personal/agentmanager/SOURCE_COMMIT'
-$files=@(
-  'agentos_node/thin_client.py',
-  'agentos_node/runtime_provenance.py',
-  'agentos_node/interactive_desktop.py',
-  'agentos_node/thin_client_transport.py',
-  'agentos_node/client_cli.py',
-  'agentos_node/agent_surfaces.py',
-  'agentos_node/session_bridge.py',
-  'agentos_node/onboarding.py'
-)
-foreach($rel in $files){
-  $dest=Join-Path $install ($rel -replace '/','\\')
-  $parent=Split-Path -Parent $dest
-  New-Item -ItemType Directory -Force -Path $parent | Out-Null
-  Invoke-WebRequest -UseBasicParsing -Headers @{'Cache-Control'='no-cache'} -Uri "$base/$rel" -OutFile $dest
+$state=Join-Path $install 'state'
+if(-not(Test-Path (Join-Path $state 'client.json'))){ $state=Join-Path $HOME '.agentos' }
+$versions=Join-Path $install 'versions'
+$candidate=Join-Path $versions 'SOURCE_COMMIT'
+$provPath=Join-Path $install 'runtime-provenance.json'
+$currentFile=Join-Path $install 'current.json'
+$lkgFile=Join-Path $install 'last-known-good.json'
+$launcher=Join-Path $install 'agentos-client.cmd'
+New-Item -ItemType Directory -Force -Path $versions,$state | Out-Null
+
+# Resolve working Python executable before touching active runtime
+$runningProc=Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
+  $_.Name -match '^pythonw?\.exe$' -and $_.CommandLine -match '(?i)-m\s+agentos_node\.client_cli\s+run(?:\s|$)'
+} | Select-Object -First 1
+$pyExe=''
+if($runningProc -and $runningProc.ExecutablePath -and (Test-Path -LiteralPath $runningProc.ExecutablePath)){
+  $pyExe=[string]$runningProc.ExecutablePath
+}else{
+  foreach($cand in @('python','python3')){
+    $cmd=Get-Command $cand -ErrorAction SilentlyContinue
+    if($cmd -and $cmd.Source -and $cmd.Source -notmatch 'WindowsApps'){ $pyExe=[string]$cmd.Source; break }
+  }
 }
-$prov=@{
+if(-not $pyExe -or -not(Test-Path -LiteralPath $pyExe)){ throw 'python_executable_missing' }
+
+# Download full immutable commit archive so new modules are never missed
+$tmpRoot=Join-Path $env:TEMP ('agentos-ota-SOURCE_COMMIT-'+(Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss'))
+$zipPath=Join-Path $tmpRoot 'repo.zip'
+$extractDir=Join-Path $tmpRoot 'extract'
+New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
+try{
+  $archiveUrl='https://github.com/alston-personal/agentmanager/archive/SOURCE_COMMIT.zip'
+  Invoke-WebRequest -UseBasicParsing -Headers @{'Cache-Control'='no-cache'} -Uri $archiveUrl -OutFile $zipPath
+  Expand-Archive -LiteralPath $zipPath -DestinationPath $extractDir -Force
+  $rootDir=Get-ChildItem -LiteralPath $extractDir -Directory | Select-Object -First 1
+  if($null -eq $rootDir){ throw 'archive_extract_empty' }
+  $extractedRoot=$rootDir.FullName
+  foreach($req in @('agentos_node/runtime_provenance.py','agentos_node/client_cli.py')){
+    if(-not(Test-Path -LiteralPath (Join-Path $extractedRoot ($req -replace '/','\\')))){ throw "missing $req in archive" }
+  }
+  Remove-Item -Recurse -Force $candidate -ErrorAction SilentlyContinue
+  New-Item -ItemType Directory -Force -Path $candidate | Out-Null
+  Copy-Item -Recurse -Force (Join-Path $extractedRoot 'agentos_node') (Join-Path $candidate 'agentos_node')
+  if(Test-Path -LiteralPath (Join-Path $extractedRoot 'agent_core')){
+    Copy-Item -Recurse -Force (Join-Path $extractedRoot 'agent_core') (Join-Path $candidate 'agent_core')
+  }
+}finally{
+  Remove-Item -Recurse -Force $tmpRoot -ErrorAction SilentlyContinue
+}
+
+# Pre-cutover import check; fail before mutating active runtime
+$env:PYTHONPATH=$candidate
+& $pyExe -c "import agentos_node.thin_client,agentos_node.client_cli,agentos_node.thin_client_transport; print('candidate_import=PASS')"
+if($LASTEXITCODE -ne 0){
+  Remove-Item -Recurse -Force $candidate -ErrorAction SilentlyContinue
+  throw 'candidate_import_failed'
+}
+
+# Persist Last-Known-Good snapshot for automatic rollback if restart fails
+$hasFlat=(Test-Path -LiteralPath (Join-Path $install 'agentos_node'))
+$prevProv=$null
+if(Test-Path -LiteralPath $provPath){
+  try{ $prevProv=Get-Content -Raw -LiteralPath $provPath | ConvertFrom-Json }catch{}
+}
+$lkgPath=''
+$lkgCommit='unknown'
+if($prevProv){
+  if($prevProv.source_commit){ $lkgCommit=[string]$prevProv.source_commit }
+  if($prevProv.path -and (Test-Path -LiteralPath (Join-Path ([string]$prevProv.path) 'agentos_node'))){
+    $lkgPath=[string]$prevProv.path
+  }
+}
+if(-not $lkgPath -and $hasFlat){
+  $lkgPath=Join-Path $versions ('lkg-'+(Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss'))
+  New-Item -ItemType Directory -Force -Path $lkgPath | Out-Null
+  Copy-Item -Recurse -Force (Join-Path $install 'agentos_node') (Join-Path $lkgPath 'agentos_node')
+}
+$lkgRecord=[ordered]@{
+  schema='agentos.thin-client-runtime/v0.1'
+  source_ref=$(if($prevProv -and $prevProv.source_ref){[string]$prevProv.source_ref}else{'unknown'})
+  source_commit=$lkgCommit
+  path=$lkgPath
+  has_flat=$hasFlat
+  recorded_at=(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+  status='last-known-good'
+}
+[System.IO.File]::WriteAllText($lkgFile,($lkgRecord | ConvertTo-Json -Depth 6),(New-Object System.Text.UTF8Encoding($false)))
+
+# Sync flat install layout if present (VO10005870), and always point launcher + provenance to $candidate
+if($hasFlat){
+  $flatPkg=Join-Path $install 'agentos_node'
+  $flatBak=Join-Path $install 'agentos_node.ota_bak'
+  Remove-Item -Recurse -Force $flatBak -ErrorAction SilentlyContinue
+  Copy-Item -Recurse -Force (Join-Path $candidate 'agentos_node') $flatBak
+  Remove-Item -Recurse -Force $flatPkg -ErrorAction SilentlyContinue
+  Move-Item -Force $flatBak $flatPkg
+}
+$cmdLines=@(
+  '@echo off'
+  ('set "PYTHONPATH={0}"' -f $candidate)
+  ('set "AGENTOS_CLIENT_HOME={0}"' -f $state)
+  ('set "AGENTOS_RUNTIME_PROVENANCE={0}"' -f $provPath)
+  ('"{0}" -m agentos_node.client_cli %*' -f $pyExe)
+)
+[System.IO.File]::WriteAllText($launcher,($cmdLines -join "`r`n")+"`r`n",[System.Text.Encoding]::ASCII)
+
+$prov=[ordered]@{
   schema='agentos.thin-client-runtime/v0.1'
   source_ref='SOURCE_REF'
   source_commit='SOURCE_COMMIT'
+  path=$candidate
+  provenance_path=$provPath
   installed_at=(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
   install_mode='controller-single-owner-converge'
-} | ConvertTo-Json
-[System.IO.File]::WriteAllText((Join-Path $install 'runtime-provenance.json'),$prov,(New-Object System.Text.UTF8Encoding($false)))
+} | ConvertTo-Json -Depth 6
+[System.IO.File]::WriteAllText($provPath,$prov,(New-Object System.Text.UTF8Encoding($false)))
+[System.IO.File]::WriteAllText($currentFile,$prov,(New-Object System.Text.UTF8Encoding($false)))
+
 $taskName='AgentOS Thin Client'
 $watchdogName='AgentOS Thin Client Watchdog'
-Get-ScheduledTask -TaskName $taskName -ErrorAction Stop | Out-Null
-Get-ScheduledTask -TaskName $watchdogName -ErrorAction Stop | Out-Null
+$managedTask=Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+$watchdog=Get-ScheduledTask -TaskName $watchdogName -ErrorAction SilentlyContinue
 $convergeScript=Join-Path $install 'agentos-runtime-converge.ps1'
 $statusPath=Join-Path $install 'runtime-convergence.json'
 $body=@'
@@ -275,7 +368,18 @@ Start-Sleep -Seconds 10
 $taskName='AgentOS Thin Client'
 $watchdogName='AgentOS Thin Client Watchdog'
 $statusPath='STATUS_PATH'
-Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+$install='INSTALL_PATH'
+$candidate='CANDIDATE_PATH'
+$stateDir='STATE_PATH'
+$provPath='PROV_PATH'
+$currentFile='CURRENT_PATH'
+$lkgFile='LKG_PATH'
+$launcher='LAUNCHER_PATH'
+$pyExe='PY_EXE'
+$managedTask=Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+if($null -ne $managedTask){
+  Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+}
 Start-Sleep -Seconds 2
 $old=@(Get-CimInstance Win32_Process | Where-Object {
   $_.Name -match '^pythonw?\.exe$' -and
@@ -283,38 +387,82 @@ $old=@(Get-CimInstance Win32_Process | Where-Object {
 })
 foreach($proc in $old){ Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Seconds 3
-Start-ScheduledTask -TaskName $taskName
-$state='Unknown'
-for($i=0;$i -lt 12;$i++){
-  Start-Sleep -Seconds 1
-  $state=[string](Get-ScheduledTask -TaskName $taskName -ErrorAction Stop).State
-  if($state -eq 'Running'){ break }
+$state='HiddenProcess'
+if($null -ne $managedTask){
+  Start-ScheduledTask -TaskName $taskName
+  $state='Unknown'
+  for($i=0;$i -lt 12;$i++){
+    Start-Sleep -Seconds 1
+    $state=[string](Get-ScheduledTask -TaskName $taskName -ErrorAction Stop).State
+    if($state -eq 'Running'){ break }
+  }
+}else{
+  $env:PYTHONPATH=$candidate
+  $env:AGENTOS_CLIENT_HOME=$stateDir
+  $env:AGENTOS_RUNTIME_PROVENANCE=$provPath
+  Start-Process -FilePath $pyExe -WindowStyle Hidden -ArgumentList @('-m','agentos_node.client_cli','run')
+  Start-Sleep -Seconds 5
 }
 $clients=@(Get-CimInstance Win32_Process | Where-Object {
   $_.Name -match '^pythonw?\.exe$' -and
   $_.CommandLine -match '(?i)-m\s+agentos_node\.client_cli\s+run(?:\s|$)'
 })
-$watchdog=Get-ScheduledTask -TaskName $watchdogName -ErrorAction Stop
+$rolledBack=$false
+if($clients.Count -eq 0 -and (Test-Path -LiteralPath $lkgFile)){
+  $rolledBack=$true
+  try{
+    $lkg=Get-Content -Raw -LiteralPath $lkgFile | ConvertFrom-Json
+    if($lkg.path -and (Test-Path -LiteralPath (Join-Path ([string]$lkg.path) 'agentos_node'))){
+      if($lkg.has_flat){
+        Remove-Item -Recurse -Force (Join-Path $install 'agentos_node') -ErrorAction SilentlyContinue
+        Copy-Item -Recurse -Force (Join-Path ([string]$lkg.path) 'agentos_node') (Join-Path $install 'agentos_node')
+      }
+      $rbProv=[ordered]@{
+        schema='agentos.thin-client-runtime/v0.1'
+        source_ref=[string]$lkg.source_ref
+        source_commit=[string]$lkg.source_commit
+        path=[string]$lkg.path
+        provenance_path=$provPath
+        installed_at=(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+        install_mode='controller-lkg-auto-rollback'
+      } | ConvertTo-Json -Depth 6
+      [System.IO.File]::WriteAllText($provPath,$rbProv,(New-Object System.Text.UTF8Encoding($false)))
+      [System.IO.File]::WriteAllText($currentFile,$rbProv,(New-Object System.Text.UTF8Encoding($false)))
+      if($null -ne $managedTask){
+        Start-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+      }else{
+        $env:PYTHONPATH=[string]$lkg.path
+        $env:AGENTOS_CLIENT_HOME=$stateDir
+        $env:AGENTOS_RUNTIME_PROVENANCE=$provPath
+        Start-Process -FilePath $pyExe -WindowStyle Hidden -ArgumentList @('-m','agentos_node.client_cli','run')
+      }
+    }
+  }catch{}
+}
+$watchdog=Get-ScheduledTask -TaskName $watchdogName -ErrorAction SilentlyContinue
+$converged=((-not $rolledBack) -and ($clients.Count -ge 1) -and (($null -eq $managedTask) -or ($state -eq 'Running' -and $clients.Count -eq 1 -and $null -ne $watchdog)))
 $result=[ordered]@{
   schema='agentos.node-runtime-convergence/v0.1'
   source_commit='SOURCE_COMMIT'
   source_ref='SOURCE_REF'
+  supervisor_mode=$(if($null -ne $managedTask){'scheduled-task'}else{'hidden-process'})
   retired_client_count=$old.Count
   managed_client_count=$clients.Count
   thin_client_task_state=$state
   watchdog_present=($null -ne $watchdog)
-  converged=($state -eq 'Running' -and $clients.Count -eq 1 -and $null -ne $watchdog)
+  auto_rolled_back=$rolledBack
+  converged=$converged
   completed_at=(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
 }
 [System.IO.File]::WriteAllText($statusPath,($result | ConvertTo-Json),(New-Object System.Text.UTF8Encoding($false)))
 if(-not $result.converged){ exit 4 }
 '@
-$body=$body.Replace('STATUS_PATH',$statusPath.Replace("'","''")).Replace('SOURCE_COMMIT','SOURCE_COMMIT').Replace('SOURCE_REF','SOURCE_REF')
+$body=$body.Replace('STATUS_PATH',$statusPath.Replace("'","''")).Replace('INSTALL_PATH',$install.Replace("'","''")).Replace('CANDIDATE_PATH',$candidate.Replace("'","''")).Replace('STATE_PATH',$state.Replace("'","''")).Replace('PROV_PATH',$provPath.Replace("'","''")).Replace('CURRENT_PATH',$currentFile.Replace("'","''")).Replace('LKG_PATH',$lkgFile.Replace("'","''")).Replace('LAUNCHER_PATH',$launcher.Replace("'","''")).Replace('PY_EXE',$pyExe.Replace("'","''")).Replace('SOURCE_COMMIT','SOURCE_COMMIT').Replace('SOURCE_REF','SOURCE_REF')
 [System.IO.File]::WriteAllText($convergeScript,$body,(New-Object System.Text.UTF8Encoding($false)))
 Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$convergeScript`""
 Write-Output 'agentos_runtime_converge=PASS'
 Write-Output 'agentos_single_owner_convergence=DEFERRED'
-Write-Output 'agentos_watchdog_preserved=PASS'
+Write-Output $(if($null -ne $watchdog){'agentos_watchdog_preserved=PASS'}else{'agentos_watchdog_preserved=NOT_REGISTERED'})
 Write-Output 'agentos_source_commit=SOURCE_COMMIT'
 '''.replace('SOURCE_COMMIT', source_commit).replace('SOURCE_REF', source_ref)
             return {
@@ -325,7 +473,7 @@ Write-Output 'agentos_source_commit=SOURCE_COMMIT'
                 'executable': 'powershell',
                 'argv': ['-NoProfile', '-NonInteractive', '-Command', script],
                 'cwd': str(cwd),
-                'timeout_seconds': 60,
+                'timeout_seconds': 180,
                 'cognition_ids_used': [],
             }
 

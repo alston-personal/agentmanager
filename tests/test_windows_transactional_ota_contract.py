@@ -86,3 +86,23 @@ def test_rollback_publishes_lkg_before_supervisor_restart():
     start_idx = finalize.index("Start-ScheduledTask -TaskName $TaskName")
     assert write_idx < stop_idx < start_idx
 
+
+def test_finalize_has_valid_single_accept_and_rollback_blocks():
+    assert "^[0-9a-f]{40}$" in finalize
+    assert finalize.count("agentos_ota_finalize=PASS") == 1
+    assert finalize.count("agentos_ota_rollback=PASS") == 1
+    assert "Start-Process powershell.exe -WindowStyle Hidden" in finalize
+    assert finalize.count("{") == finalize.count("}")
+    assert finalize.count("(") == finalize.count(")")
+
+
+def test_transactional_ota_supports_gpo_hidden_process_fallback():
+    assert "[string]$SourceRef='main'" in s
+    assert "source_ref=$SourceRef" in s
+    assert "existingVersionPath" in s
+    assert "Start-Process powershell.exe -WindowStyle Hidden" in s
+    assert "$guardScheduled" in s
+    assert "$activatorScheduled" in s
+    assert "if(`$UseScheduledTask)" in s
+
+
