@@ -341,13 +341,23 @@ from pathlib import Path
 
 source_commit='SOURCE_COMMIT'
 source_ref='SOURCE_REF'
-cwd=Path.cwd()
-candidates=[cwd/'AgentOS', cwd]
-repo=next((p for p in candidates if (p/'.git').exists()), None)
-if repo is None:
-    raise SystemExit('agentos_repo_missing')
-subprocess.run(['git','-C',str(repo),'fetch','--no-tags','origin',source_commit],check=True,timeout=45)
-subprocess.run(['git','-C',str(repo),'checkout','--detach',source_commit],check=True,timeout=30)
+venv_py=Path.home()/'.local/share/AgentOS/venv/bin/python'
+if venv_py.is_file():
+    subprocess.run(
+        [str(venv_py),'-m','pip','install','-q','--upgrade',f'git+https://github.com/alston-personal/agentmanager.git@{source_commit}'],
+        check=True,
+        timeout=180,
+    )
+    install_mode='controller-single-owner-converge-venv'
+else:
+    cwd=Path.cwd()
+    candidates=[cwd/'AgentOS', cwd]
+    repo=next((p for p in candidates if (p/'.git').exists()), None)
+    if repo is None:
+        raise SystemExit('agentos_linux_runtime_missing')
+    subprocess.run(['git','-C',str(repo),'fetch','--no-tags','origin',source_commit],check=True,timeout=45)
+    subprocess.run(['git','-C',str(repo),'checkout','--detach',source_commit],check=True,timeout=30)
+    install_mode='controller-single-owner-converge'
 
 runtime=Path.home()/'.local/share/agentos'
 runtime.mkdir(parents=True,exist_ok=True)
@@ -356,9 +366,12 @@ prov={
   'source_ref':source_ref,
   'source_commit':source_commit,
   'installed_at':datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace('+00:00','Z'),
-  'install_mode':'controller-single-owner-converge',
+  'install_mode':install_mode,
 }
-(runtime/'runtime-provenance.json').write_text(json.dumps(prov,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+prov_path=runtime/'runtime-provenance.json'
+prov_tmp=prov_path.with_name(prov_path.name+'.tmp')
+prov_tmp.write_text(json.dumps(prov,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+os.replace(prov_tmp,prov_path)
 
 helper=runtime/'agentos-runtime-converge-linux.py'
 status=runtime/'runtime-convergence.json'
@@ -379,16 +392,18 @@ result={
   'schema':'agentos.node-runtime-convergence/v0.1',
   'source_commit':'SOURCE_COMMIT',
   'source_ref':'SOURCE_REF',
+  'install_mode':'INSTALL_MODE',
   'thin_client_service_state':state,
   'converged':state=='active',
   'completed_at':datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace('+00:00','Z'),
 }
 Path('STATUS_PATH').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\\n',encoding='utf-8')
 raise SystemExit(0 if result['converged'] else 4)
-""".replace('SOURCE_COMMIT',source_commit).replace('SOURCE_REF',source_ref).replace('STATUS_PATH',str(status)),encoding='utf-8')
+""".replace('SOURCE_COMMIT',source_commit).replace('SOURCE_REF',source_ref).replace('INSTALL_MODE',install_mode).replace('STATUS_PATH',str(status)),encoding='utf-8')
 subprocess.Popen([sys.executable,str(helper)],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True,close_fds=True)
 print('agentos_runtime_converge=PASS')
 print('agentos_single_owner_convergence=DEFERRED')
+print('agentos_install_mode='+install_mode)
 print('agentos_source_commit='+source_commit)
 '''.replace('SOURCE_COMMIT', source_commit).replace('SOURCE_REF', source_ref)
             return {
@@ -399,7 +414,7 @@ print('agentos_source_commit='+source_commit)
                 'executable': 'python3',
                 'argv': ['-c', script],
                 'cwd': str(cwd),
-                'timeout_seconds': 90,
+                'timeout_seconds': 240,
                 'cognition_ids_used': [],
             }
 

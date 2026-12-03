@@ -254,7 +254,12 @@ class ThinClientTransport:
         return result
 
     def _check_and_trigger_ota(self, heartbeat_response: dict[str, Any]) -> None:
-        """Trigger in-place Over-The-Air upgrade when target_release_commit differs from local runtime."""
+        """Record/log OTA version drift telemetry from heartbeat response.
+
+        Actual runtime upgrades are executed exclusively via Controller-dispatched
+        ``node.runtime.converge`` tasks (single authoritative OTA path), never
+        by self-mutating inside heartbeat polling.
+        """
         target_commit = str(heartbeat_response.get('target_release_commit') or '').strip()
         if not target_commit:
             return
@@ -263,8 +268,11 @@ class ThinClientTransport:
         current_commit = str(current_prov.get('source_commit') or '').strip()
         if current_commit and current_commit == target_commit:
             return
-        # If target release differs and auto OTA is requested, log intention
-        print(f'[agentos-client] OTA version mismatch detected: current={current_commit} target={target_commit}', flush=True)
+        print(
+            f'[agentos-client] OTA drift observed (awaiting controller node.runtime.converge): '
+            f'current={current_commit or "unknown"} target={target_commit}',
+            flush=True,
+        )
 
     def _record_local_heartbeat(self, heartbeat: dict[str, Any]) -> None:
         root = os.environ.get('AGENTOS_CLIENT_HOME')

@@ -194,9 +194,11 @@ That evidence remains valid for those behaviors, but its enumerated capability l
 - **規範途徑**：邊緣節點必須透過 HTTP Runtime API `POST /v1/tasks` 或 CLI `agentos-client dispatch --target-node <node_id> --task-file <file>` 直接向中央 ONE 端點請求排隊，由 Central RealmServer 驗證呼叫者節點權限並即時寫入隊列，以零延遲喚醒 Long-poll 接收端。
 
 ### 2. 邊緣節點 Over-The-Air (OTA) 版本收斂機制
-- Thin-Client 節點在週期 Heartbeat（`POST /v1/heartbeat`）時回報當前運行版本與環境。
-- Central ONE 回傳最新的 `target_release_commit` 與 `target_release_ref`。
-- 若檢測到版本落後且節點處於空閒（Idle）狀態，Thin-Client 觸發自動原地 OTA 收斂，確保多節點叢集代碼與契約零時差身心合一。
+- **單一權威 OTA 執行路徑（Controller 驅動）**：
+  - Thin-Client 節點在週期 Heartbeat（`POST /v1/heartbeat`）時透過 `runtime-provenance.json` 回報當前運行版本與環境。
+  - Central ONE 依 `agent-data/realm/runtime-ota.json` 回傳 `target_release_commit` 與 `target_release_ref`；Thin-Client 端 `_check_and_trigger_ota()` **僅記錄版本漂移遙測**，不在心跳輪詢中自行原地突變。
+  - 當啟用 `auto_converge: true` 或由 Controller 觸發 `realm.runtime.rollout` / `node.runtime.converge` 時，由中樞派發受簽章驗證的收斂任務：Linux 節點支援 `~/.local/share/AgentOS/venv`（`pip install --upgrade git+...@<commit>`）與傳統 `.git` checkout 雙路徑，原子寫入 `runtime-provenance.json` 後延遲重啟 `agentos-thin-client.service`。
+- **已知邊界**：Windows OTA 目前仍使用固定檔案清單下載模式（`controller_api.py`），尚未收斂至 `versions/<sha>`；部署與實機 OTA 驗收須於對應 PR 合併並更新 Oracle `realm-fabric` 後另行確認。
 
 ## Legacy NodeRegistry snapshot recovery (source contract)
 
