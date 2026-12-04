@@ -27,11 +27,16 @@ class TestThinClientAtlasHook(unittest.TestCase):
                 )
             self.assertEqual(res["antigravity"], "PROVISIONED")
             self.assertEqual(res["antigravity_hook"], "PROVISIONED")
+            self.assertEqual(res["codex"], "PROVISIONED")
+            self.assertEqual(res["claude"], "PROVISIONED")
             hooks_file = fake_home / ".gemini" / "config" / "hooks.json"
             self.assertTrue(hooks_file.exists())
             data = json.loads(hooks_file.read_text(encoding="utf-8"))
             cmd = data["agentos-one-preinvocation"]["PreInvocation"][0]["command"]
             self.assertIn("atlas-hook", cmd)
+            self.assertIn("sys.path.insert", cmd)
+            self.assertIn("system.atlas", (fake_home / ".codex" / "AGENTS.md").read_text(encoding="utf-8"))
+            self.assertIn("system.atlas", (fake_home / ".claude" / "CLAUDE.md").read_text(encoding="utf-8"))
 
     def test_provision_host_surfaces_preserves_oracle_local_hook(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
