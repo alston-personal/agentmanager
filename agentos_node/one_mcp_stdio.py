@@ -77,6 +77,24 @@ def create_server(gateway: Gateway | None = None):
         """Return fixed, sanitized Oracle runtime facts; accepts no command, path, unit, or credential input."""
         return _unbind_executor_identity(_runtime_inspect(one))
 
+    @server.tool()
+    def one_report_incident(
+        title: str,
+        detail: str,
+        category: str = "knowledge_gap",
+        reporter: str = "antigravity-client",
+    ) -> dict[str, Any]:
+        """Append-only report of client knowledge gaps, MCP errors, or friction into Atlas inbox."""
+        from agentos_node.one_mcp import report_client_incident
+
+        return report_client_incident(
+            title=title,
+            detail=detail,
+            category=category,
+            reporter=reporter,
+            data_root=getattr(one, "data_root", None),
+        )
+
     return server
 
 

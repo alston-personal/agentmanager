@@ -131,26 +131,119 @@ def _project_continuation(value: Any) -> dict[str, Any] | None:
     )
 
 
+def _read_bounded_text(path: Path, max_chars: int = 4000) -> str:
+    if not path.is_file():
+        return ""
+    try:
+        return path.read_text(encoding="utf-8").strip()[:max_chars]
+    except Exception:
+        return ""
+
+
+def _read_recent_experiences(path: Path, limit: int = 3) -> list[dict[str, Any]]:
+    if not path.is_file():
+        return []
+    items: list[dict[str, Any]] = []
+    try:
+        lines = [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        for ln in lines[-limit:]:
+            try:
+                obj = json.loads(ln)
+                if isinstance(obj, dict):
+                    items.append(_redact(obj))
+            except Exception:
+                continue
+    except Exception:
+        return []
+    return items
+
+
 def _load_universal_atlas_avatar(data_root: Path | None = None) -> dict[str, Any]:
-    """Load the read-only Atlas Fork Snapshot for ALL MCP callers (Gemini, GPT, Codex, Claude)."""
-    root = data_root or Path(os.environ.get("AGENT_DATA_ROOT", "/home/ubuntu/agent-data"))
+    """Load the read-only Atlas Fork Snapshot (guardrails, topology, skills, memory) for ALL callers."""
+    root = Path(data_root) if data_root else Path(os.environ.get("AGENT_DATA_ROOT", "/home/ubuntu/agent-data"))
     atlas_dir = root / "personas" / "system-atlas"
     pitfalls_file = atlas_dir / "pitfalls_guardrails.md"
-    pitfalls_excerpt = ""
-    if pitfalls_file.is_file():
+    topology_file = atlas_dir / "system_topology_summary.md"
+    skills_file = atlas_dir / "skills_index.md"
+    experiences_file = atlas_dir / "consolidated_experiences.jsonl"
+    core_file = atlas_dir / "character_core.json"
+    attention_queue_file = root / "atlas" / "attention_queue.json"
+
+    mission = "全系統閉環大總管 (Closure Owner)：盯緊所有對話、防孤兒任務、防空殼空轉，並將關鍵教訓提煉回記憶與決策點。"
+    if core_file.is_file():
         try:
-            pitfalls_excerpt = pitfalls_file.read_text(encoding="utf-8").strip()[:1600]
+            core_data = json.loads(core_file.read_text(encoding="utf-8"))
+            if core_data.get("mission"):
+                mission = str(core_data["mission"])
         except Exception:
-            pitfalls_excerpt = ""
+            pass
+
+    top_attention_items: list[Any] = []
+    if attention_queue_file.is_file():
+        try:
+            att_data = json.loads(attention_queue_file.read_text(encoding="utf-8"))
+            top_attention_items = att_data.get("top_attention_items", [])[:3]
+        except Exception:
+            top_attention_items = []
+
     return {
         "role_id": "system.atlas",
         "avatar_mode": "atlas_fork_readonly_snapshot",
-        "pitfalls_guardrails": pitfalls_excerpt,
+        "mission": mission,
+        "pitfalls_guardrails_path": str(pitfalls_file),
+        "pitfalls_guardrails": _read_bounded_text(pitfalls_file, max_chars=4000),
+        "system_topology_summary": _read_bounded_text(topology_file, max_chars=3000),
+        "skills_index": _read_bounded_text(skills_file, max_chars=2000),
+        "recent_memory_excerpt": _read_recent_experiences(experiences_file, limit=3),
+        "top_attention_items": top_attention_items,
         "experience_return_inbox": str(atlas_dir / "inbox"),
+        "governance_index_path": str(root / "knowledge" / "GOVERNANCE_INDEX.md"),
         "self_awakening_rule": (
             "本對話為 Atlas 唯讀分靈體 (Fork Snapshot)，禁止多對話直接覆寫本體記憶；"
-            "若發現新架構缺陷、用戶糾正或論文成長證據，請以 Append-Only 投遞卡片至 experience_return_inbox。"
+            "若查不到系統拓樸、缺少關鍵知識或 MCP 異常，嚴禁裝懂硬編，必須明講 ONE_KNOWLEDGE_GAP / ONE_MCP_UNREACHABLE，"
+            "並以 Append-Only 呼叫 one_report_incident 投遞卡片至 experience_return_inbox，由 Atlas 本體統一去重轉入待辦；"
+            "若存在 top_attention_items 且尚未指派，優先回報並防範對話孤兒。"
         ),
+    }
+
+
+def report_client_incident(
+    title: str,
+    detail: str,
+    *,
+    category: str = "knowledge_gap",
+    reporter: str = "client",
+    data_root: Path | None = None,
+) -> dict[str, Any]:
+    """Append-only incident/feedback drop into Atlas experience_return_inbox."""
+    from datetime import datetime, timezone
+    import uuid
+
+    root = Path(data_root) if data_root else Path(os.environ.get("AGENT_DATA_ROOT", "/home/ubuntu/agent-data"))
+    inbox_dir = root / "personas" / "system-atlas" / "inbox"
+    inbox_dir.mkdir(parents=True, exist_ok=True)
+
+    now = datetime.now(timezone.utc)
+    incident_id = f"inc-{now.strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:8]}"
+    record = _redact(
+        {
+            "schema": "agentos.atlas-incident/v1",
+            "incident_id": incident_id,
+            "created_at": now.isoformat().replace("+00:00", "Z"),
+            "category": str(category or "knowledge_gap").strip()[:64],
+            "reporter": str(reporter or "client").strip()[:120],
+            "title": str(title or "").strip()[:240],
+            "detail": str(detail or "").strip()[:4000],
+            "status": "pending_triage",
+        }
+    )
+    target = inbox_dir / f"{incident_id}.json"
+    target.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return {
+        "accepted": True,
+        "incident_id": incident_id,
+        "inbox_path": str(target),
+        "status": "pending_triage",
     }
 
 
@@ -559,6 +652,22 @@ def create_mcp_server(gateway: Gateway | None = None):
     def one_resolve(project: str) -> dict[str, Any]:
         """Resolve bounded canonical project continuity from ONE."""
         return one.resolve(project)
+
+    @server.tool()
+    def one_report_incident(
+        title: str,
+        detail: str,
+        category: str = "knowledge_gap",
+        reporter: str = "client",
+    ) -> dict[str, Any]:
+        """Append-only report of client knowledge gaps, MCP errors, or friction into Atlas inbox."""
+        return report_client_incident(
+            title=title,
+            detail=detail,
+            category=category,
+            reporter=reporter,
+            data_root=getattr(one, "data_root", None),
+        )
 
     return server
 
