@@ -26,6 +26,9 @@ class TestWebJoinOnboarding(unittest.TestCase):
         self.assertIn("realm-alston", html)
         self.assertIn("curl -sSL https://studio.milkcat.org/join | bash", html)
         self.assertIn("irm https://studio.milkcat.org/join | iex", html)
+        self.assertIn("https://agentos.milkcat.org/mcp", html)
+        self.assertIn("Revoke", html)
+        self.assertIn("雲端 AI Agent / MCP 接入", html)
 
     def test_windows_launcher_syntax(self):
         with open(self.cmd_path, "r", encoding="utf-8") as f:
