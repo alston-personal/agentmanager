@@ -84,6 +84,10 @@ $files = @(
   'agentos_node/thin_client_transport.py',
   'agentos_node/onboarding.py',
   'agentos_node/client_cli.py',
+  'agentos_node/conversation_backfill.py',
+  'agentos_node/executor_experience_recovery.py',
+  'agent_core/__init__.py',
+  'agent_core/historical_ir.py',
   'agentos_node/node_adapter.py',
   'agentos_node/employee_wake_inbox.py',
   'agentos_node/runtime_provenance.py',
@@ -124,6 +128,9 @@ foreach ($required in @('node_adapter.py','session_bridge.py','agent_surfaces.py
     throw "Thin Client dependency missing: $required (ref=$Ref)"
   }
 }
+
+& $pythonPath -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import agentos_node.client_cli' $InstallRoot
+if ($LASTEXITCODE -ne 0) { throw "Installed Thin Client CLI import failed (ref=$Ref)" }
 
 $policyPath = Join-Path $State 'policy.json'
 if (-not (Test-Path -LiteralPath $policyPath)) {
