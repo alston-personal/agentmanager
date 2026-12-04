@@ -2909,3 +2909,12 @@ Expanded `examples/mio_starter_kit/` to 15 zero-dependency files so buyers can c
 - **Autonomous Posting & IR Evolution (`src/autonomous_persona_loop.py`)**: Runs offline `--dry-run` drafts (no API key required) or official Threads Graph API two-step `--publish-threads` cycles with 240-minute cooldowns and automatic `ir/current.json` revision advancement.
 - **Verification**: Validated end-to-end via `examples/mio_starter_kit/tests/test_starter_kit.py`, `tests/test_mio_commerce_site.py` (unzip + real CLI clone + loop run), and live `/tmp` buyer unpack verification.
 - **Seamless Threads Onboarding & Refresh Bridge (`v2.2`, 17 files)**: Added `examples/mio_starter_kit/THREADS_SETUP_GUIDE.md` (3-minute zero-review Meta Threads Testers guide), `src/init_threads_token.py` (`/v1.0/me` verified `0600` `credentials.json` initialization), and `resolve_threads_token()` in `src/autonomous_persona_loop.py` so refreshed tokens written by `src/threads_oauth_refresher.py` are consumed automatically.
+
+
+### 2026-12-04 — Core Deployment Drift Guard & Single-Entrypoint Convergence
+
+Added executable guardrails to prevent runtime services and Antigravity hooks from remaining pinned to stale release commits after `main` merges:
+
+- **Deployment Drift Guard (`scripts/deploy_drift_guard.py`)**: Verifies `$AGENT_DATA_ROOT/releases/core/current` against repository `HEAD`, flags any user `systemd` unit hardcoding `/releases/core/<sha>`, and flags stale pinned commits in `~/.gemini/config/hooks.json` (`DEPLOY_DRIFT` exit code `1`).
+- **Single-Entrypoint Core Convergence (`scripts/deploy_core_converge.sh`)**: Materializes `$AGENT_DATA_ROOT/releases/core/<HEAD>`, atomically flips `releases/core/current` and `agentos-lobster/current`, migrates hardcoded unit paths to `releases/core/current`, restarts active services, refreshes Antigravity ONE MCP/hooks and `action-runtime`, and runs `scripts/deploy_drift_guard.py`.
+- **Verification**: Unit tested in `tests/test_deploy_drift_guard.py` (clean converged state, hardcoded systemd SHA, stale `hooks.json`, stale `current` symlink).
