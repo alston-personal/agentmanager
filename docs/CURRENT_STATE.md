@@ -2918,3 +2918,12 @@ Added executable guardrails to prevent runtime services and Antigravity hooks fr
 - **Deployment Drift Guard (`scripts/deploy_drift_guard.py`)**: Verifies `$AGENT_DATA_ROOT/releases/core/current` against repository `HEAD`, flags any user `systemd` unit hardcoding `/releases/core/<sha>`, and flags stale pinned commits in `~/.gemini/config/hooks.json` (`DEPLOY_DRIFT` exit code `1`).
 - **Single-Entrypoint Core Convergence (`scripts/deploy_core_converge.sh`)**: Materializes `$AGENT_DATA_ROOT/releases/core/<HEAD>`, atomically flips `releases/core/current` and `agentos-lobster/current`, migrates hardcoded unit paths to `releases/core/current`, restarts active services, refreshes Antigravity ONE MCP/hooks and `action-runtime`, and runs `scripts/deploy_drift_guard.py`.
 - **Verification**: Unit tested in `tests/test_deploy_drift_guard.py` (clean converged state, hardcoded systemd SHA, stale `hooks.json`, stale `current` symlink).
+
+
+### 2026-12-04 — Thin Client Cross-Platform Atlas Hook Auto-Provisioning
+
+Closed the gap where remote edge nodes (Windows `vopc5750`, Linux, macOS) ran the Thin Client daemon without Atlas Avatar hydration in interactive AI chats:
+
+- **`agentos-client atlas-hook` (`agentos_node/client_cli.py`)**: Lightweight PreInvocation hook command that reuses the enrolled Thin Client's Realm URL and bearer token to fetch `/v1/atlas/avatar` and emit `systemMessage` JSON (fail-open `{}` when offline).
+- **Automatic Hook Provisioning (`agentos_node/onboarding.py` & `client_cli.py`)**: `provision_host_surfaces()` now provisions `~/.gemini/config/hooks.json` with `atlas-hook` (preserving Oracle-local `agentos_node.antigravity_one_hook` when present) and runs automatically on `agentos-client run` startup so Thin Client OTA restarts converge all nodes without manual per-host setup.
+- **Verification**: Unit tested in `tests/test_thin_client_atlas_hook.py`.
