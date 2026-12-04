@@ -14,6 +14,10 @@ $files = @(
   'agentos_node/interactive_desktop.py',
   'agentos_node/thin_client_transport.py',
   'agentos_node/client_cli.py',
+  'agentos_node/conversation_backfill.py',
+  'agentos_node/executor_experience_recovery.py',
+  'agent_core/__init__.py',
+  'agent_core/historical_ir.py',
   'agentos_node/agent_surfaces.py',
   'agentos_node/session_bridge.py',
   'agentos_node/onboarding.py'

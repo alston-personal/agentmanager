@@ -2966,3 +2966,6 @@ Closed the gap where remote edge nodes (Windows `vopc5750`, Linux, macOS) ran th
 - **`agentos-client atlas-hook` (`agentos_node/client_cli.py`)**: Lightweight PreInvocation hook command that reuses the enrolled Thin Client's Realm URL and bearer token to fetch `/v1/atlas/avatar` and emit `systemMessage` JSON (fail-open `{}` when offline).
 - **Automatic Hook Provisioning (`agentos_node/onboarding.py` & `client_cli.py`)**: `provision_host_surfaces()` now provisions **Antigravity** (`~/.gemini/GEMINI.md` + `~/.gemini/config/hooks.json` with cross-platform `sys.path.insert` `atlas-hook`, preserving Oracle-local `agentos_node.antigravity_one_hook`), **Codex** (`~/.codex/AGENTS.md`), and **Claude Code** (`~/.claude/CLAUDE.md`) with live Atlas Avatar blocks, running automatically on `agentos-client run` startup so Thin Client OTA restarts converge all nodes and clients without manual setup.
 - **Verification**: Unit tested in `tests/test_thin_client_atlas_hook.py`.
+## Windows Join 安裝完整性
+
+Windows 安裝與修復清單包含 CLI 的經驗恢復與 Historical IR 依賴。安裝器於寫入安裝來源紀錄前驗證安裝目錄中的 CLI 可匯入，Windows CI 在原始碼目錄外執行已安裝的 `join --help` 並檢查結束代碼。
