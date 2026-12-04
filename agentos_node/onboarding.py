@@ -421,12 +421,83 @@ def check_node_supervisor() -> dict[str, Any]:
     return _non_windows_lifecycle()
 
 
-def provision_host_surfaces(*, node_id: str, realm_id: str, config_path: Path | str | None = None) -> dict[str, Any]:
-    """Automatically provision host AI surfaces (Antigravity, Claude, Codex) with AgentOS ONE constitution and MCP."""
-    results: dict[str, Any] = {"antigravity": "SKIPPED"}
-    home = Path.home()
+ATLAS_BLOCK_START = "<!-- AGENTOS_ATLAS_AVATAR_START -->"
+ATLAS_BLOCK_END = "<!-- AGENTOS_ATLAS_AVATAR_END -->"
 
-    # Antigravity Surface Provisioning
+
+def _upsert_marked_block(path: Path, start_marker: str, end_marker: str, block: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    existing = path.read_text(encoding="utf-8") if path.exists() else ""
+    if start_marker in existing and end_marker in existing:
+        before = existing.split(start_marker, 1)[0].rstrip()
+        after = existing.split(end_marker, 1)[1].lstrip()
+        parts = [p for p in (before, block.strip(), after) if p]
+        path.write_text("\n\n".join(parts) + "\n", encoding="utf-8")
+    else:
+        combined = (existing.rstrip() + "\n\n" + block.strip()).strip() + "\n"
+        path.write_text(combined, encoding="utf-8")
+
+
+def _build_atlas_markdown_block(*, cfg_path: Path, node_id: str, realm_id: str) -> str:
+    import urllib.request
+
+    avatar: dict[str, Any] = {}
+    if cfg_path.exists():
+        try:
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            one_url = str(cfg.get("one_url") or "").rstrip("/")
+            token = str(cfg.get("node_token") or "")
+            if one_url:
+                headers = {"Accept": "application/json"}
+                if token:
+                    headers["Authorization"] = f"Bearer {token}"
+                req = urllib.request.Request(f"{one_url}/v1/atlas/avatar", headers=headers, method="GET")
+                with urllib.request.urlopen(req, timeout=4.0) as resp:
+                    payload = json.loads(resp.read().decode("utf-8"))
+                avatar = payload.get("role_avatar", payload) if isinstance(payload, dict) else {}
+        except Exception:
+            avatar = {}
+
+    mission = str(
+        avatar.get("mission")
+        or "全系統閉環大總管 (Closure Owner)：盯緊所有對話、防孤兒任務、防空殼空轉，並將關鍵教訓提煉回記憶與決策點。"
+    )
+    awakening = str(
+        avatar.get("self_awakening_rule")
+        or "本對話為 Atlas 唯讀分靈體 (Fork Snapshot)，禁止多對話直接覆寫本體記憶；所有邊緣節點均透過 Oracle ONE 同步。"
+    )
+    pitfalls = str(avatar.get("pitfalls_guardrails") or "").strip()
+    if len(pitfalls) > 1500:
+        pitfalls = pitfalls[:1500].rstrip() + "\n...(truncated)"
+    attention = avatar.get("top_attention_items") or []
+    attention_lines = "\n".join(f"- {item}" for item in attention[:5]) if isinstance(attention, list) else ""
+
+    lines = [
+        ATLAS_BLOCK_START,
+        "## AgentOS Atlas Avatar（自動注入分靈體）",
+        "",
+        f"- **Role**: `system.atlas` (`atlas_fork_readonly_snapshot`)",
+        f"- **Node / Realm**: `{node_id}` / `{realm_id}`",
+        f"- **Mission**: {mission}",
+        f"- **Self-Awakening**: {awakening}",
+    ]
+    if pitfalls:
+        lines.extend(["", "### Pitfalls & Guardrails", pitfalls])
+    if attention_lines:
+        lines.extend(["", "### Top Attention Items", attention_lines])
+    lines.append(ATLAS_BLOCK_END)
+    return "\n".join(lines)
+
+
+def provision_host_surfaces(*, node_id: str, realm_id: str, config_path: Path | str | None = None) -> dict[str, Any]:
+    """Automatically provision host AI surfaces (Antigravity, Codex, Claude Code) with AgentOS ONE & Atlas Avatar."""
+    results: dict[str, Any] = {"antigravity": "SKIPPED", "codex": "SKIPPED", "claude": "SKIPPED"}
+    home = Path.home()
+    cfg_path = Path(config_path) if config_path else (Path(os.environ.get("LOCALAPPDATA", home)) / "AgentOS" / "state" / "client.json")
+    repo_root = Path(__file__).resolve().parents[1]
+    atlas_block = _build_atlas_markdown_block(cfg_path=cfg_path, node_id=node_id, realm_id=realm_id)
+
+    # 1. Antigravity Surface Provisioning
     gemini_dir = home / ".gemini"
     gemini_config_dir = gemini_dir / "config"
     try:
@@ -448,9 +519,8 @@ If the hook reports `ONE_IR_HEAD_UNRESOLVED`, do not reconstruct AgentOS state f
         existing_md = gemini_md.read_text(encoding="utf-8") if gemini_md.exists() else ""
         if "<!-- AGENTOS_ONE_BOOTSTRAP_START -->" not in existing_md:
             gemini_md.write_text((existing_md.rstrip() + "\n\n" + bootstrap_rule).strip() + "\n", encoding="utf-8")
+        _upsert_marked_block(gemini_md, ATLAS_BLOCK_START, ATLAS_BLOCK_END, atlas_block)
 
-        cfg_path = Path(config_path) if config_path else (Path(os.environ.get("LOCALAPPDATA", home)) / "AgentOS" / "state" / "client.json")
-        repo_root = Path(__file__).resolve().parents[1]
         mcp_cfg_file = gemini_config_dir / "mcp_config.json"
         mcp_data: dict[str, Any] = {}
         if mcp_cfg_file.exists():
@@ -481,9 +551,12 @@ If the hook reports `ONE_IR_HEAD_UNRESOLVED`, do not reconstruct AgentOS state f
                 hooks_data = {}
         existing_hook_text = json.dumps(hooks_data, ensure_ascii=False)
         if "agentos_node.antigravity_one_hook" not in existing_hook_text:
-            hook_cmd = (
-                f'"{sys.executable}" -m agentos_node.client_cli --config "{cfg_path}" atlas-hook'
+            py_inline = (
+                f"import sys; sys.path.insert(0, {str(repo_root)!r}); "
+                f"from agentos_node.client_cli import main; "
+                f"raise SystemExit(main(['--config', {str(cfg_path)!r}, 'atlas-hook']))"
             )
+            hook_cmd = f'"{sys.executable}" -c "{py_inline}"'
             hooks_data["agentos-one-preinvocation"] = {
                 "PreInvocation": [
                     {
@@ -505,6 +578,22 @@ If the hook reports `ONE_IR_HEAD_UNRESOLVED`, do not reconstruct AgentOS state f
         results["antigravity"] = "PROVISIONED"
     except Exception as exc:
         results["antigravity"] = f"ERROR: {exc}"
+
+    # 2. Codex Surface Provisioning (~/.codex/AGENTS.md)
+    try:
+        codex_dir = Path(os.environ.get("CODEX_HOME", str(home / ".codex"))).expanduser()
+        _upsert_marked_block(codex_dir / "AGENTS.md", ATLAS_BLOCK_START, ATLAS_BLOCK_END, atlas_block)
+        results["codex"] = "PROVISIONED"
+    except Exception as exc:
+        results["codex"] = f"ERROR: {exc}"
+
+    # 3. Claude Code Surface Provisioning (~/.claude/CLAUDE.md)
+    try:
+        claude_dir = Path(os.environ.get("CLAUDE_HOME", str(home / ".claude"))).expanduser()
+        _upsert_marked_block(claude_dir / "CLAUDE.md", ATLAS_BLOCK_START, ATLAS_BLOCK_END, atlas_block)
+        results["claude"] = "PROVISIONED"
+    except Exception as exc:
+        results["claude"] = f"ERROR: {exc}"
 
     return results
 
