@@ -51,6 +51,7 @@ AgentOS now treats reusable work as a capability, not a project-specific side ef
 | :--- | :--- | :--- | :--- |
 | **Video Indexing Hub** | `video-indexing` | 🧠 Proposed | Central visual indexing, transcript grounding, and scene-map artifact producer for all video-aware projects. |
 | **Web Static Index Renderer** | `capability://web.static-index.render` | ✅ Implemented candidate | 公開網頁產出流程呼叫的共用靜態索引能力；由產品提供頁面資料，Capability 統一產出 crawler/AI 可讀 HTML 與 receipt，避免各專案把 SEO/AI markup 寫死。 |
+| **First Principles Execution Framework** | `.agent/skills/first-principles-executor` & `.agent/skills/first-principles-problem-solving` | ✅ 現行 | 基於第一性原理的通用六階段任務執行與問題拆解技能（含極簡/標準/深度模式、AI 範本與失敗案例防錯機制），供 AgentOS ONE 與跨節點所有 Agent 共用。 |
 
 ### Governance Capability
 | Capability | Provider | Status | Notes |
