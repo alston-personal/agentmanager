@@ -56,5 +56,14 @@ class TestIRRelationIndex(unittest.TestCase):
         self.assertLessEqual(len(proj["recalled_relevant_decisions"]), 3)
         self.assertTrue(any("Nginx" in d for d in proj["recalled_relevant_decisions"]))
 
+    def test_preinvocation_hook_wires_projected_ir(self):
+        from agentos_node.antigravity_one_hook import _build_projected_ir
+
+        raw = self.mock_ir["canonical_ir"]
+        proj = _build_projected_ir(raw, self.data_root, query_intent="nginx 路由")
+        self.assertEqual(proj["schema_version"], "agentos.projected-ir/v1")
+        self.assertEqual(proj["projection_mode"], "dynamic_lazy_hydrated")
+        self.assertEqual(proj["current_task"], "任務 1: 部署 Nginx 站點")
+
 if __name__ == "__main__":
     unittest.main()
