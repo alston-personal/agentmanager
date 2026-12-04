@@ -238,35 +238,236 @@ class ControllerService:
         if platform_name == 'Windows':
             script = r'''$ErrorActionPreference='Stop'
 $install=Join-Path $env:LOCALAPPDATA 'AgentOS'
-$base='https://raw.githubusercontent.com/alston-personal/agentmanager/SOURCE_COMMIT'
-$files=@(
-  'agentos_node/thin_client.py',
-  'agentos_node/runtime_provenance.py',
-  'agentos_node/interactive_desktop.py',
-  'agentos_node/thin_client_transport.py',
-  'agentos_node/client_cli.py',
-  'agentos_node/agent_surfaces.py',
-  'agentos_node/session_bridge.py',
-  'agentos_node/onboarding.py'
-)
-foreach($rel in $files){
-  $dest=Join-Path $install ($rel -replace '/','\\')
-  $parent=Split-Path -Parent $dest
-  New-Item -ItemType Directory -Force -Path $parent | Out-Null
-  Invoke-WebRequest -UseBasicParsing -Headers @{'Cache-Control'='no-cache'} -Uri "$base/$rel" -OutFile $dest
+$state=Join-Path $install 'state'
+if(-not(Test-Path (Join-Path $state 'client.json'))){ $state=Join-Path $HOME '.agentos' }
+$versions=Join-Path $install 'versions'
+$candidate=Join-Path $versions 'SOURCE_COMMIT'
+$provPath=Join-Path $install 'runtime-provenance.json'
+$currentFile=Join-Path $install 'current.json'
+$lkgFile=Join-Path $install 'last-known-good.json'
+$launcher=Join-Path $install 'agentos-client.cmd'
+New-Item -ItemType Directory -Force -Path $versions,$state | Out-Null
+
+# Resolve working Python executable and parent client PID without WMI (survives wedged Winmgmt)
+$pyExe=''
+$pyCands=New-Object System.Collections.Generic.List[string]
+foreach($cand in @('python','python3')){
+  $cmd=Get-Command $cand -ErrorAction SilentlyContinue
+  if($cmd -and $cmd.Source -and $cmd.Source -notmatch 'WindowsApps'){ $pyCands.Add([string]$cmd.Source) }
 }
-$prov=@{
+foreach($pat in @("$env:LOCALAPPDATA\Programs\Python\Python3*\python.exe","$env:ProgramFiles\Python3*\python.exe")){
+  Get-ChildItem -Path $pat -File -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | ForEach-Object { $pyCands.Add($_.FullName) }
+}
+foreach($c in ($pyCands | Select-Object -Unique)){
+  if($c -and (Test-Path -LiteralPath $c)){ $pyExe=$c; break }
+}
+if(-not $pyExe -or -not(Test-Path -LiteralPath $pyExe)){ throw 'python_executable_missing' }
+
+$parentClientPid=0
+$ppidPy=@'
+import ctypes, os
+from ctypes import wintypes
+
+TH32CS_SNAPPROCESS = 0x00000002
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+
+class PROCESSENTRY32W(ctypes.Structure):
+    _fields_ = [
+        ('dwSize', wintypes.DWORD),
+        ('cntUsage', wintypes.DWORD),
+        ('th32ProcessID', wintypes.DWORD),
+        ('th32DefaultHeapID', ctypes.c_size_t),
+        ('th32ModuleID', wintypes.DWORD),
+        ('cntThreads', wintypes.DWORD),
+        ('th32ParentProcessID', wintypes.DWORD),
+        ('pcPriClassBase', ctypes.c_long),
+        ('dwFlags', wintypes.DWORD),
+        ('szExeFile', wintypes.WCHAR * 260),
+    ]
+
+k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+snap = k32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+ppid_map, name_map = {}, {}
+if snap not in (-1, 0):
+    try:
+        pe = PROCESSENTRY32W()
+        pe.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+        if k32.Process32FirstW(snap, ctypes.byref(pe)):
+            while True:
+                ppid_map[int(pe.th32ProcessID)] = int(pe.th32ParentProcessID)
+                name_map[int(pe.th32ProcessID)] = str(pe.szExeFile)
+                if not k32.Process32NextW(snap, ctypes.byref(pe)):
+                    break
+    finally:
+        k32.CloseHandle(snap)
+
+cur = os.getpid()
+found_pid, found_exe = 0, ''
+for _ in range(8):
+    cur = ppid_map.get(cur, 0)
+    if not cur:
+        break
+    if name_map.get(cur, '').lower() in ('python.exe', 'pythonw.exe'):
+        found_pid = cur
+        h = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, cur)
+        if h:
+            try:
+                buf = ctypes.create_unicode_buffer(1024)
+                sz = wintypes.DWORD(1024)
+                if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(sz)):
+                    found_exe = buf.value
+            finally:
+                k32.CloseHandle(h)
+        break
+print(f'{found_pid}|{found_exe}')
+'@
+try{
+  $ppidInfo=(& $pyExe -c $ppidPy | Select-Object -Last 1).Trim()
+  $parts=$ppidInfo.Split('|',2)
+  if($parts.Count -ge 1 -and $parts[0] -match '^\d+$'){ $parentClientPid=[int]$parts[0] }
+  if($parts.Count -ge 2 -and $parts[1] -and (Test-Path -LiteralPath $parts[1])){ $pyExe=$parts[1] }
+}catch{}
+
+# Download immutable commit archive and selectively extract only agentos_node/ and agent_core/ via Python zipfile
+$tmpRoot=Join-Path $env:TEMP ('agentos-ota-SOURCE_COMMIT-'+(Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss'))
+$zipPath=Join-Path $tmpRoot 'repo.zip'
+$archiveUrl='https://github.com/alston-personal/agentmanager/archive/SOURCE_COMMIT.zip'
+New-Item -ItemType Directory -Force -Path $tmpRoot | Out-Null
+$extractPy=@'
+import os, shutil, sys, urllib.request, zipfile
+from pathlib import Path
+
+url, zip_path, dest_dir = sys.argv[1], sys.argv[2], Path(sys.argv[3])
+req = urllib.request.Request(url, headers={'Cache-Control': 'no-cache', 'User-Agent': 'AgentOS-OTA/1.0'})
+with urllib.request.urlopen(req, timeout=60) as resp, open(zip_path, 'wb') as out:
+    shutil.copyfileobj(resp, out)
+
+if dest_dir.exists():
+    shutil.rmtree(dest_dir, ignore_errors=True)
+dest_dir.mkdir(parents=True, exist_ok=True)
+dest_resolved = dest_dir.resolve()
+
+with zipfile.ZipFile(zip_path, 'r') as zf:
+    for info in zf.infolist():
+        if info.is_dir():
+            continue
+        parts = info.filename.split('/', 1)
+        if len(parts) < 2:
+            continue
+        rel = parts[1]
+        if not (rel.startswith('agentos_node/') or rel.startswith('agent_core/')):
+            continue
+        rel_path = Path(rel)
+        if rel_path.is_absolute() or '..' in rel_path.parts:
+            raise SystemExit(f'unsafe_zip_member:{info.filename}')
+        target = (dest_dir / rel_path).resolve()
+        if not str(target).startswith(str(dest_resolved) + os.sep):
+            raise SystemExit(f'unsafe_zip_target:{info.filename}')
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with zf.open(info, 'r') as src, open(target, 'wb') as dst:
+            shutil.copyfileobj(src, dst)
+'@
+try{
+  & $pyExe -c $extractPy $archiveUrl $zipPath $candidate
+  if($LASTEXITCODE -ne 0){ throw 'archive_selective_extract_failed' }
+  foreach($req in @('agentos_node/runtime_provenance.py','agentos_node/client_cli.py')){
+    if(-not(Test-Path -LiteralPath (Join-Path $candidate ($req -replace '/','\\')))){ throw "missing $req in archive" }
+  }
+}finally{
+  Remove-Item -Recurse -Force $tmpRoot -ErrorAction SilentlyContinue
+}
+
+# Pre-cutover import check; fail before mutating active runtime
+$env:PYTHONPATH=$candidate
+& $pyExe -c "import agentos_node.thin_client,agentos_node.client_cli,agentos_node.thin_client_transport; print('candidate_import=PASS')"
+if($LASTEXITCODE -ne 0){
+  Remove-Item -Recurse -Force $candidate -ErrorAction SilentlyContinue
+  throw 'candidate_import_failed'
+}
+
+# Persist Last-Known-Good snapshot for automatic rollback if restart fails
+$hasFlat=(Test-Path -LiteralPath (Join-Path $install 'agentos_node'))
+$prevProv=$null
+if(Test-Path -LiteralPath $provPath){
+  try{ $prevProv=Get-Content -Raw -LiteralPath $provPath | ConvertFrom-Json }catch{}
+}
+$lkgPath=''
+$lkgCommit='unknown'
+if($prevProv){
+  if($prevProv.source_commit){ $lkgCommit=[string]$prevProv.source_commit }
+  if($prevProv.path -and (Test-Path -LiteralPath (Join-Path ([string]$prevProv.path) 'agentos_node'))){
+    $lkgPath=[string]$prevProv.path
+  }
+}
+if(-not $lkgPath -and $hasFlat){
+  $lkgPath=Join-Path $versions ('lkg-'+(Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss'))
+  New-Item -ItemType Directory -Force -Path $lkgPath | Out-Null
+  Copy-Item -Recurse -Force (Join-Path $install 'agentos_node') (Join-Path $lkgPath 'agentos_node')
+}
+$lkgRecord=[ordered]@{
+  schema='agentos.thin-client-runtime/v0.1'
+  source_ref=$(if($prevProv -and $prevProv.source_ref){[string]$prevProv.source_ref}else{'unknown'})
+  source_commit=$lkgCommit
+  path=$lkgPath
+  has_flat=$hasFlat
+  recorded_at=(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+  status='last-known-good'
+}
+[System.IO.File]::WriteAllText($lkgFile,($lkgRecord | ConvertTo-Json -Depth 6),(New-Object System.Text.UTF8Encoding($false)))
+
+# Sync flat install layout if present (VO10005870), and always point launcher + provenance to $candidate
+if($hasFlat){
+  $flatPkg=Join-Path $install 'agentos_node'
+  $flatBak=Join-Path $install 'agentos_node.ota_bak'
+  Remove-Item -Recurse -Force $flatBak -ErrorAction SilentlyContinue
+  Copy-Item -Recurse -Force (Join-Path $candidate 'agentos_node') $flatBak
+  Remove-Item -Recurse -Force $flatPkg -ErrorAction SilentlyContinue
+  Move-Item -Force $flatBak $flatPkg
+}
+$cmdLines=@(
+  '@echo off'
+  'set "PYTHONSAFEPATH=1"'
+  ('cd /d "{0}"' -f $candidate)
+  ('set "PYTHONPATH={0}"' -f $candidate)
+  ('set "AGENTOS_CLIENT_HOME={0}"' -f $state)
+  ('set "AGENTOS_RUNTIME_PROVENANCE={0}"' -f $provPath)
+  ('"{0}" -m agentos_node.client_cli %*' -f $pyExe)
+)
+[System.IO.File]::WriteAllText($launcher,($cmdLines -join "`r`n")+"`r`n",[System.Text.Encoding]::ASCII)
+
+$prov=[ordered]@{
   schema='agentos.thin-client-runtime/v0.1'
   source_ref='SOURCE_REF'
   source_commit='SOURCE_COMMIT'
+  path=$candidate
+  provenance_path=$provPath
   installed_at=(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
   install_mode='controller-single-owner-converge'
-} | ConvertTo-Json
-[System.IO.File]::WriteAllText((Join-Path $install 'runtime-provenance.json'),$prov,(New-Object System.Text.UTF8Encoding($false)))
+} | ConvertTo-Json -Depth 6
+[System.IO.File]::WriteAllText($provPath,$prov,(New-Object System.Text.UTF8Encoding($false)))
+[System.IO.File]::WriteAllText($currentFile,$prov,(New-Object System.Text.UTF8Encoding($false)))
+$candProvPath=Join-Path $candidate 'runtime-provenance.json'
+[System.IO.File]::WriteAllText($candProvPath,$prov,(New-Object System.Text.UTF8Encoding($false)))
+Get-ChildItem -Path $install -Filter 'agentos-thin-client-hidden.ps1' -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+  try{
+    $hTxt=Get-Content -Raw -LiteralPath $_.FullName
+    if($hTxt -match 'current\.json' -and $hTxt -notmatch 'PYTHONSAFEPATH' -and $hTxt.Contains('$env:PYTHONPATH=$runtime')){
+      $nl="`r`n"
+      $repl='Set-Location -LiteralPath $runtime'+$nl+'$env:PYTHONSAFEPATH="1"'+$nl+'$env:PYTHONPATH=$runtime'
+      $patched=$hTxt.Replace('$env:PYTHONPATH=$runtime',$repl)
+      [System.IO.File]::WriteAllText($_.FullName,$patched,(New-Object System.Text.UTF8Encoding($false)))
+    }
+  }catch{}
+}
+
 $taskName='AgentOS Thin Client'
 $watchdogName='AgentOS Thin Client Watchdog'
-Get-ScheduledTask -TaskName $taskName -ErrorAction Stop | Out-Null
-Get-ScheduledTask -TaskName $watchdogName -ErrorAction Stop | Out-Null
+$ErrorActionPreference='Continue'
+& schtasks.exe /Query /TN $taskName >$null 2>&1
+$hasTask=($LASTEXITCODE -eq 0)
+& schtasks.exe /Query /TN $watchdogName >$null 2>&1
+$hasWatchdog=($LASTEXITCODE -eq 0)
+$ErrorActionPreference='Stop'
 $convergeScript=Join-Path $install 'agentos-runtime-converge.ps1'
 $statusPath=Join-Path $install 'runtime-convergence.json'
 $body=@'
@@ -275,46 +476,178 @@ Start-Sleep -Seconds 10
 $taskName='AgentOS Thin Client'
 $watchdogName='AgentOS Thin Client Watchdog'
 $statusPath='STATUS_PATH'
-Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
-Start-Sleep -Seconds 2
-$old=@(Get-CimInstance Win32_Process | Where-Object {
-  $_.Name -match '^pythonw?\.exe$' -and
-  $_.CommandLine -match '(?i)-m\s+agentos_node\.client_cli\s+run(?:\s|$)'
-})
-foreach($proc in $old){ Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue }
-Start-Sleep -Seconds 3
-Start-ScheduledTask -TaskName $taskName
-$state='Unknown'
-for($i=0;$i -lt 12;$i++){
-  Start-Sleep -Seconds 1
-  $state=[string](Get-ScheduledTask -TaskName $taskName -ErrorAction Stop).State
-  if($state -eq 'Running'){ break }
+$install='INSTALL_PATH'
+$candidate='CANDIDATE_PATH'
+$stateDir='STATE_PATH'
+$provPath='PROV_PATH'
+$currentFile='CURRENT_PATH'
+$lkgFile='LKG_PATH'
+$launcher='LAUNCHER_PATH'
+$pyExe='PY_EXE'
+$parentPid=[int]'PARENT_PID'
+$hasTask=('HAS_TASK' -eq '1')
+$hasWatchdog=('HAS_WATCHDOG' -eq '1')
+
+$wmiJob=Start-Job -ScriptBlock {
+  Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
+    $_.Name -match '^pythonw?\.exe$' -and
+    $_.CommandLine -match '(?i)-m\s+agentos_node\.client_cli\s+run(?:\s|$)'
+  } | Select-Object ProcessId
 }
-$clients=@(Get-CimInstance Win32_Process | Where-Object {
-  $_.Name -match '^pythonw?\.exe$' -and
-  $_.CommandLine -match '(?i)-m\s+agentos_node\.client_cli\s+run(?:\s|$)'
-})
-$watchdog=Get-ScheduledTask -TaskName $watchdogName -ErrorAction Stop
+$wmiOk=$false
+$old=@()
+if(Wait-Job $wmiJob -Timeout 4){
+  $wmiOk=$true
+  $old=@(Receive-Job $wmiJob -ErrorAction SilentlyContinue)
+  Remove-Job $wmiJob -Force -ErrorAction SilentlyContinue
+}
+
+if($hasTask){
+  $ErrorActionPreference='Continue'
+  & schtasks.exe /End /TN $taskName >$null 2>&1
+  $ErrorActionPreference='Stop'
+}
+Start-Sleep -Seconds 2
+foreach($proc in $old){ Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue }
+if($parentPid -gt 0){ Stop-Process -Id $parentPid -Force -ErrorAction SilentlyContinue }
+Start-Sleep -Seconds 3
+$restartAt=(Get-Date).AddSeconds(-2)
+$restartEpoch=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 1
+$hbFile=Join-Path $stateDir 'heartbeat.json'
+$hbFresh=$false
+$state='HiddenProcess'
+if($hasTask){
+  if($wmiOk){
+    Start-ScheduledTask -TaskName $taskName
+  }else{
+    $ErrorActionPreference='Continue'
+    & schtasks.exe /Run /TN $taskName >$null 2>&1
+    $ErrorActionPreference='Stop'
+  }
+  $state='Unknown'
+  for($i=0;$i -lt 15;$i++){
+    Start-Sleep -Seconds 2
+    if(Test-Path -LiteralPath $hbFile){
+      try{
+        $hb=Get-Content -Raw -LiteralPath $hbFile | ConvertFrom-Json
+        if([double]$hb.recorded_at_epoch -ge $restartEpoch){ $hbFresh=$true; $state='Running'; break }
+      }catch{}
+    }
+    if($wmiOk){
+      $state=[string](Get-ScheduledTask -TaskName $taskName -ErrorAction Stop).State
+      if($state -eq 'Running'){ break }
+    }else{
+      try{
+        $sched=New-Object -ComObject Schedule.Service
+        $sched.Connect()
+        $tState=[int]$sched.GetFolder('\').GetTask($taskName).State
+        if($tState -eq 4){ $state='Running' }
+      }catch{}
+    }
+  }
+}else{
+  $env:PYTHONSAFEPATH='1'
+  $env:PYTHONPATH=$candidate
+  $env:AGENTOS_CLIENT_HOME=$stateDir
+  $env:AGENTOS_RUNTIME_PROVENANCE=$provPath
+  Start-Process -FilePath $pyExe -WindowStyle Hidden -WorkingDirectory $candidate -ArgumentList @('-m','agentos_node.client_cli','run')
+  for($i=0;$i -lt 10;$i++){
+    Start-Sleep -Seconds 2
+    if(Test-Path -LiteralPath $hbFile){
+      try{
+        $hb=Get-Content -Raw -LiteralPath $hbFile | ConvertFrom-Json
+        if([double]$hb.recorded_at_epoch -ge $restartEpoch){ $hbFresh=$true; break }
+      }catch{}
+    }
+  }
+}
+$clients=@()
+if($wmiOk){
+  $cJob=Start-Job -ScriptBlock {
+    Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
+      $_.Name -match '^pythonw?\.exe$' -and
+      $_.CommandLine -match '(?i)-m\s+agentos_node\.client_cli\s+run(?:\s|$)'
+    } | Select-Object ProcessId
+  }
+  if(Wait-Job $cJob -Timeout 4){
+    $clients=@(Receive-Job $cJob -ErrorAction SilentlyContinue)
+    Remove-Job $cJob -Force -ErrorAction SilentlyContinue
+  }
+}
+if($clients.Count -eq 0 -and $hbFresh){
+  $clients=@([pscustomobject]@{ ProcessId=0; Source='local-heartbeat' })
+}
+if($clients.Count -eq 0 -and -not $wmiOk){
+  $clients=@(Get-Process -Name python,pythonw -ErrorAction SilentlyContinue | Where-Object { try{ $_.Id -ne $parentPid -and $_.StartTime -ge $restartAt }catch{ $false } })
+  if($clients.Count -eq 0 -and $hasTask -and $state -eq 'Running'){
+    $clients=@(Get-Process -Name python,pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $parentPid })
+  }
+}
+$rolledBack=$false
+if($clients.Count -eq 0 -and (Test-Path -LiteralPath $lkgFile)){
+  $rolledBack=$true
+  try{
+    $lkg=Get-Content -Raw -LiteralPath $lkgFile | ConvertFrom-Json
+    if($lkg.path -and (Test-Path -LiteralPath (Join-Path ([string]$lkg.path) 'agentos_node'))){
+      if($lkg.has_flat){
+        Remove-Item -Recurse -Force (Join-Path $install 'agentos_node') -ErrorAction SilentlyContinue
+        Copy-Item -Recurse -Force (Join-Path ([string]$lkg.path) 'agentos_node') (Join-Path $install 'agentos_node')
+      }
+      $rbProv=[ordered]@{
+        schema='agentos.thin-client-runtime/v0.1'
+        source_ref=[string]$lkg.source_ref
+        source_commit=[string]$lkg.source_commit
+        path=[string]$lkg.path
+        provenance_path=$provPath
+        installed_at=(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+        install_mode='controller-lkg-auto-rollback'
+      } | ConvertTo-Json -Depth 6
+      [System.IO.File]::WriteAllText($provPath,$rbProv,(New-Object System.Text.UTF8Encoding($false)))
+      [System.IO.File]::WriteAllText($currentFile,$rbProv,(New-Object System.Text.UTF8Encoding($false)))
+      $lkgProvPath=Join-Path ([string]$lkg.path) 'runtime-provenance.json'
+      [System.IO.File]::WriteAllText($lkgProvPath,$rbProv,(New-Object System.Text.UTF8Encoding($false)))
+      if($hasTask){
+        if($wmiOk){
+          Start-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+        }else{
+          $ErrorActionPreference='Continue'
+          & schtasks.exe /Run /TN $taskName >$null 2>&1
+          $ErrorActionPreference='Stop'
+        }
+      }else{
+        $env:PYTHONSAFEPATH='1'
+        $env:PYTHONPATH=[string]$lkg.path
+        $env:AGENTOS_CLIENT_HOME=$stateDir
+        $env:AGENTOS_RUNTIME_PROVENANCE=$provPath
+        Start-Process -FilePath $pyExe -WindowStyle Hidden -WorkingDirectory ([string]$lkg.path) -ArgumentList @('-m','agentos_node.client_cli','run')
+      }
+    }
+  }catch{}
+}
+$converged=((-not $rolledBack) -and ($clients.Count -ge 1) -and ((-not $hasTask) -or ($state -eq 'Running')))
 $result=[ordered]@{
   schema='agentos.node-runtime-convergence/v0.1'
   source_commit='SOURCE_COMMIT'
   source_ref='SOURCE_REF'
+  supervisor_mode=$(if($hasTask){'scheduled-task'}else{'hidden-process'})
+  wmi_available=$wmiOk
   retired_client_count=$old.Count
   managed_client_count=$clients.Count
   thin_client_task_state=$state
-  watchdog_present=($null -ne $watchdog)
-  converged=($state -eq 'Running' -and $clients.Count -eq 1 -and $null -ne $watchdog)
+  watchdog_present=$hasWatchdog
+  auto_rolled_back=$rolledBack
+  converged=$converged
   completed_at=(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
 }
 [System.IO.File]::WriteAllText($statusPath,($result | ConvertTo-Json),(New-Object System.Text.UTF8Encoding($false)))
 if(-not $result.converged){ exit 4 }
 '@
-$body=$body.Replace('STATUS_PATH',$statusPath.Replace("'","''")).Replace('SOURCE_COMMIT','SOURCE_COMMIT').Replace('SOURCE_REF','SOURCE_REF')
+$body=$body.Replace('STATUS_PATH',$statusPath.Replace("'","''")).Replace('INSTALL_PATH',$install.Replace("'","''")).Replace('CANDIDATE_PATH',$candidate.Replace("'","''")).Replace('STATE_PATH',$state.Replace("'","''")).Replace('PROV_PATH',$provPath.Replace("'","''")).Replace('CURRENT_PATH',$currentFile.Replace("'","''")).Replace('LKG_PATH',$lkgFile.Replace("'","''")).Replace('LAUNCHER_PATH',$launcher.Replace("'","''")).Replace('PY_EXE',$pyExe.Replace("'","''")).Replace('PARENT_PID',[string]$parentClientPid).Replace('HAS_TASK',$(if($hasTask){'1'}else{'0'})).Replace('HAS_WATCHDOG',$(if($hasWatchdog){'1'}else{'0'})).Replace('SOURCE_COMMIT','SOURCE_COMMIT').Replace('SOURCE_REF','SOURCE_REF')
 [System.IO.File]::WriteAllText($convergeScript,$body,(New-Object System.Text.UTF8Encoding($false)))
 Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$convergeScript`""
 Write-Output 'agentos_runtime_converge=PASS'
 Write-Output 'agentos_single_owner_convergence=DEFERRED'
-Write-Output 'agentos_watchdog_preserved=PASS'
+Write-Output $(if($hasWatchdog){'agentos_watchdog_preserved=PASS'}else{'agentos_watchdog_preserved=NOT_REGISTERED'})
 Write-Output 'agentos_source_commit=SOURCE_COMMIT'
 '''.replace('SOURCE_COMMIT', source_commit).replace('SOURCE_REF', source_ref)
             return {
@@ -325,7 +658,7 @@ Write-Output 'agentos_source_commit=SOURCE_COMMIT'
                 'executable': 'powershell',
                 'argv': ['-NoProfile', '-NonInteractive', '-Command', script],
                 'cwd': str(cwd),
-                'timeout_seconds': 60,
+                'timeout_seconds': 120,
                 'cognition_ids_used': [],
             }
 
@@ -341,13 +674,23 @@ from pathlib import Path
 
 source_commit='SOURCE_COMMIT'
 source_ref='SOURCE_REF'
-cwd=Path.cwd()
-candidates=[cwd/'AgentOS', cwd]
-repo=next((p for p in candidates if (p/'.git').exists()), None)
-if repo is None:
-    raise SystemExit('agentos_repo_missing')
-subprocess.run(['git','-C',str(repo),'fetch','--no-tags','origin',source_commit],check=True,timeout=45)
-subprocess.run(['git','-C',str(repo),'checkout','--detach',source_commit],check=True,timeout=30)
+venv_py=Path.home()/'.local/share/AgentOS/venv/bin/python'
+if venv_py.is_file():
+    subprocess.run(
+        [str(venv_py),'-m','pip','install','-q','--upgrade',f'git+https://github.com/alston-personal/agentmanager.git@{source_commit}'],
+        check=True,
+        timeout=180,
+    )
+    install_mode='controller-single-owner-converge-venv'
+else:
+    cwd=Path.cwd()
+    candidates=[cwd/'AgentOS', cwd]
+    repo=next((p for p in candidates if (p/'.git').exists()), None)
+    if repo is None:
+        raise SystemExit('agentos_linux_runtime_missing')
+    subprocess.run(['git','-C',str(repo),'fetch','--no-tags','origin',source_commit],check=True,timeout=45)
+    subprocess.run(['git','-C',str(repo),'checkout','--detach',source_commit],check=True,timeout=30)
+    install_mode='controller-single-owner-converge'
 
 runtime=Path.home()/'.local/share/agentos'
 runtime.mkdir(parents=True,exist_ok=True)
@@ -356,9 +699,12 @@ prov={
   'source_ref':source_ref,
   'source_commit':source_commit,
   'installed_at':datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace('+00:00','Z'),
-  'install_mode':'controller-single-owner-converge',
+  'install_mode':install_mode,
 }
-(runtime/'runtime-provenance.json').write_text(json.dumps(prov,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+prov_path=runtime/'runtime-provenance.json'
+prov_tmp=prov_path.with_name(prov_path.name+'.tmp')
+prov_tmp.write_text(json.dumps(prov,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+os.replace(prov_tmp,prov_path)
 
 helper=runtime/'agentos-runtime-converge-linux.py'
 status=runtime/'runtime-convergence.json'
@@ -379,16 +725,18 @@ result={
   'schema':'agentos.node-runtime-convergence/v0.1',
   'source_commit':'SOURCE_COMMIT',
   'source_ref':'SOURCE_REF',
+  'install_mode':'INSTALL_MODE',
   'thin_client_service_state':state,
   'converged':state=='active',
   'completed_at':datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace('+00:00','Z'),
 }
 Path('STATUS_PATH').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\\n',encoding='utf-8')
 raise SystemExit(0 if result['converged'] else 4)
-""".replace('SOURCE_COMMIT',source_commit).replace('SOURCE_REF',source_ref).replace('STATUS_PATH',str(status)),encoding='utf-8')
+""".replace('SOURCE_COMMIT',source_commit).replace('SOURCE_REF',source_ref).replace('INSTALL_MODE',install_mode).replace('STATUS_PATH',str(status)),encoding='utf-8')
 subprocess.Popen([sys.executable,str(helper)],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True,close_fds=True)
 print('agentos_runtime_converge=PASS')
 print('agentos_single_owner_convergence=DEFERRED')
+print('agentos_install_mode='+install_mode)
 print('agentos_source_commit='+source_commit)
 '''.replace('SOURCE_COMMIT', source_commit).replace('SOURCE_REF', source_ref)
             return {
@@ -399,7 +747,7 @@ print('agentos_source_commit='+source_commit)
                 'executable': 'python3',
                 'argv': ['-c', script],
                 'cwd': str(cwd),
-                'timeout_seconds': 90,
+                'timeout_seconds': 240,
                 'cognition_ids_used': [],
             }
 

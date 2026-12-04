@@ -86,3 +86,16 @@ class TestRealmTaskDispatchApi(unittest.TestCase):
 
         # Confirm queue is now cleared via receipt submission
         self.assertEqual(self.client_b.pull_tasks(wait_seconds=0.1), [])
+
+    def test_heartbeat_logs_ota_drift_telemetry_without_fake_self_upgrade(self):
+        import io
+        from contextlib import redirect_stdout
+        from unittest import mock
+
+        buf = io.StringIO()
+        with mock.patch("agentos_node.runtime_provenance.observe_runtime", return_value={"status": "unknown"}), redirect_stdout(buf):
+            self.client_a._check_and_trigger_ota({"target_release_commit": "a" * 40})
+        out = buf.getvalue()
+        self.assertIn("OTA drift observed (awaiting controller node.runtime.converge)", out)
+        self.assertIn("current=unknown", out)
+        self.assertIn("target=" + ("a" * 40), out)

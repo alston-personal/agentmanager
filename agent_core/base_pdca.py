@@ -61,10 +61,12 @@ class BasePDCAWorker:
         role_slug: str,
         data_root: Path = AGENT_DATA_DEFAULT,
         project_root: Path = AGENTMANAGER_DEFAULT,
+        is_producer: bool = False,
     ) -> None:
         self.role_slug = role_slug
         self.data_root = Path(data_root)
         self.project_root = Path(project_root)
+        self.is_producer = is_producer
 
         self.persona_dir = self.data_root / "personas" / self.role_slug
         self.pdca_dir = self.persona_dir / "pdca"
@@ -415,12 +417,28 @@ class BasePDCAWorker:
         with open(self.events_file, "a", encoding="utf-8") as f:
             f.write(json.dumps(event_entry, ensure_ascii=False) + "\n")
 
-        # 3. Update state.json
+        # 3. Update state.json & 停滯計數防假死門禁 (Productive Reality Invariant)
         state = self.load_state()
-        state["cycle"] = cycle + 1
+        stagnation_count = int(state.get("stagnation_count", 0))
+
+        # 生產型角色檢測：若聲稱是生產者但本次 DO 產出為空或僅純巡檢，累計停滯
+        if getattr(self, "is_producer", False):
+            has_artifacts = bool(do_data.get("artifacts") or do_data.get("revisions_executed") or do_data.get("draft_created"))
+            if not has_artifacts and verdict == "PASS":
+                stagnation_count += 1
+            else:
+                stagnation_count = 0
+            state["stagnation_count"] = stagnation_count
+
+            if stagnation_count >= 3:
+                verdict = "FAIL"
+                act_status = "STAGNANT_BLOCKED"
+                print(f"🚨 [{self.role_slug.upper()}] [Productive Reality Breaker] 連續 {stagnation_count} 週期無實體產出！觸發停滯熔斷阻斷！")
+
+        state["cycle"] = cycle + 1 if act_status != "STAGNANT_BLOCKED" else cycle
         state["last_tick_at"] = utc_now_iso()
-        state["status"] = "RUNNING"
-        state["phase"] = "active"
+        state["status"] = "STAGNANT" if act_status == "STAGNANT_BLOCKED" else "RUNNING"
+        state["phase"] = "stagnant" if act_status == "STAGNANT_BLOCKED" else "active"
         recent = state.get("recent_activities", [])
         recent.insert(0, {
             "cycle": cycle,
@@ -1018,7 +1036,7 @@ class ZeusWriterWorker(BasePDCAWorker):
     """宙斯寫手 Zeus Writer (product.zeus_writer): Multi-Novel Swarm Writing & Publishing Employee."""
 
     def __init__(self, data_root: Path = AGENT_DATA_DEFAULT, project_root: Path = AGENTMANAGER_DEFAULT) -> None:
-        super().__init__("product-zeus-writer", data_root, project_root)
+        super().__init__("product-zeus-writer", data_root, project_root, is_producer=True)
         self.zeus_root = Path("/home/ubuntu/zeus-writer")
         self.novels = {
             "天道敕令_阿賴耶識修真錄": self.zeus_root / "天道敕令_阿賴耶識修真錄",
@@ -1752,7 +1770,7 @@ class MioPersonaWorker(BasePDCAWorker):
     """澪 Mio (persona.mio): Autonomous Social Persona, Morning Reading & Exploration."""
 
     def __init__(self, data_root: Path = AGENT_DATA_DEFAULT, project_root: Path = AGENTMANAGER_DEFAULT) -> None:
-        super().__init__("mio", data_root, project_root)
+        super().__init__("mio", data_root, project_root, is_producer=True)
 
     def plan(self, cycle: int) -> dict[str, Any]:
         return {
@@ -1762,12 +1780,28 @@ class MioPersonaWorker(BasePDCAWorker):
 
     def do(self, plan_data: dict[str, Any], work_id: str) -> dict[str, Any]:
         findings = []
+        artifacts = []
         morning_file = self.data_root / "personas" / "sunlake-milkcat" / "morning_reading.json"
         if morning_file.is_file():
             findings.append("✅ 晨讀情報檔 (morning_reading.json) 存在且就緒")
         else:
             findings.append("⚠️ 尚未發現最新晨讀情報檔")
-        return {"action": "mio_persona_audit", "findings": findings, "status": "completed"}
+
+        # 實體產出推進：檢查是否有待發布生活隨筆草稿
+        approved_dir = self.project_root / "personas" / "mio" / "approved"
+        if approved_dir.exists():
+            posts = sorted(list(approved_dir.glob("mio-post-*.txt")))
+            if posts:
+                latest_post = posts[-1]
+                artifacts.append(latest_post.name)
+                findings.append(f"✍️ [生活隨筆就緒] 澪最新草稿: {latest_post.name} ({len(latest_post.read_text(encoding='utf-8'))} 字)")
+
+        return {
+            "action": "mio_persona_production_advance",
+            "findings": findings,
+            "artifacts": artifacts,
+            "status": "completed",
+        }
 
     def check(self, plan_data: dict[str, Any], do_data: dict[str, Any]) -> dict[str, Any]:
         res = super().check(plan_data, do_data)

@@ -188,6 +188,47 @@ def test_runtime_convergence_constructs_fixed_shell_and_preserves_watchdog(tmp_p
         controller.dispatch('node-a', {'action': 'node.runtime.converge', 'source_commit': 'main'})
 
 
+def test_windows_runtime_convergence_uses_full_archive_lkg_rollback_and_dual_restart(tmp_path: Path) -> None:
+    fabric, node_token = _online_fabric(tmp_path)
+    controller = ControllerService(fabric)
+    commit = 'd' * 40
+    result = controller.dispatch('node-a', {
+        'action': 'node.runtime.converge',
+        'source_commit': commit,
+        'source_ref': 'main',
+    })
+    assert result['action'] == 'node.runtime.converge'
+    queued = fabric.pull_tasks('node-a', node_token)
+    assert len(queued) == 1
+    task = queued[0]
+    assert task['timeout_seconds'] == 120
+    script = task['argv'][-1]
+    assert f"https://github.com/alston-personal/agentmanager/archive/{commit}.zip" in script
+    assert "zipfile.ZipFile" in script
+    assert "agentos_node/" in script
+    assert "agent_core/" in script
+    assert "Expand-Archive" not in script
+    assert "candidate_import=PASS" in script
+    assert "last-known-good.json" in script
+    assert "Join-Path $candidate 'runtime-provenance.json'" in script
+    assert "agentos-thin-client-hidden.ps1" in script
+    assert "PYTHONSAFEPATH" in script
+    assert "Set-Location -LiteralPath $runtime" in script
+    assert "Stop-Job" not in script
+    assert "Schedule.Service" in script
+    assert "heartbeat.json" in script
+    assert "recorded_at_epoch" in script
+    assert "controller-lkg-auto-rollback" in script
+    assert "Start-Process -FilePath $pyExe -WindowStyle Hidden" in script
+    assert "Register-ScheduledTask" not in script
+    assert "CreateToolhelp32Snapshot" in script
+    assert "schtasks.exe" in script
+    assert "Wait-Job" in script and "-Timeout 4" in script
+    main_part = script.split("$body=@'", 1)[0]
+    assert "Get-CimInstance" not in main_part
+    assert "Get-ScheduledTask" not in main_part
+
+
 def test_linux_runtime_convergence_uses_python_and_deferred_systemd_restart(tmp_path: Path) -> None:
     fabric, node_token = _online_fabric(tmp_path, platform_name='Linux')
     controller = ControllerService(fabric)
@@ -213,6 +254,29 @@ def test_linux_runtime_convergence_uses_python_and_deferred_systemd_restart(tmp_
     assert 'agentos-thin-client.service' in script
     assert 'start_new_session=True' in script
     assert 'agentos_single_owner_convergence=DEFERRED' in script
+    assert task['timeout_seconds'] == 240
+    compile(script, '<linux_ota>', 'exec')
+
+
+def test_linux_runtime_convergence_supports_venv_pip_upgrade(tmp_path: Path) -> None:
+    fabric, node_token = _online_fabric(tmp_path, platform_name='Linux')
+    controller = ControllerService(fabric)
+    commit = 'c' * 40
+    result = controller.dispatch('node-a', {
+        'action': 'node.runtime.converge',
+        'source_commit': commit,
+        'source_ref': 'main',
+    })
+    assert result['action'] == 'node.runtime.converge'
+    queued = fabric.pull_tasks('node-a', node_token)
+    assert len(queued) == 1
+    task = queued[0]
+    script = task['argv'][-1]
+    assert ".local/share/AgentOS/venv/bin/python" in script
+    assert f"git+https://github.com/alston-personal/agentmanager.git@{{source_commit}}" in script
+    assert "controller-single-owner-converge-venv" in script
+    assert "agentos_linux_runtime_missing" in script
+    compile(script, '<linux_venv_ota>', 'exec')
 
 
 def test_runtime_convergence_requires_node_workspace_authority(tmp_path: Path) -> None:

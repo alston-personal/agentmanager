@@ -1,3 +1,124 @@
+## 2026-12-02 — Mio Commercial Talent Manager (Gaia-Reviewed Project-Derived Role) & Cloneable Kit v2.2
+
+1. **Direct Buy Me a Coffee Shop Checkout Binding (`scripts/build_mio_commerce_site.py`, `tests/test_mio_commerce_site.py`)**:
+   - 更新數位商店頁面建置器，優先讀取資料層 `commerce/catalog.json` 中 `mio-ai-autonomy-starter-kit-v1` 的商品直達網址（`checkout_url`），未設定時再回退至創作者主頁通道；實網已串接 `https://buymeacoffee.com/registerc/e/605161`（`$5 USD / NT$160`，17 份零依賴工程檔案）。
+2. **Gaia-Reviewed Project-Derived Operator (`scripts/mio_commerce_manager.py`)**:
+   - 依一般專案衍伸規範建立「澪的商業經紀人 (`mio-talent-manager`)」，經 `scripts.gaia_proposal_intake` 與治理目錄審查定位為 `project://studio-web` 延伸營運子角色（非眾神殿成員，不更動 `.agent/roles/registry.yaml`），財務授權與收款權限維持自然人持有。
+   - 每 6 小時定期採集 `/var/log/nginx/access.log` 去敏漏斗數據（過濾 bot、IP 雜湊不存明文）與 SQLite/帳本真實營收，執行維運健康巡檢、動態操盤判定（`ops_remediation` / `traffic_acquisition` / `landing_conversion` / `paid_conversion` / `scale_stage2`）、自動重建公開主站、每日產出 Build-in-Public 戰報草稿，以及防洗版去重 Telegram 簡報推播。
+3. **Original Product Upgrade (`scripts/build_mio_commerce_site.py`, `scripts/mio_commerce_fulfillment.py`)**:
+   - 全面撤除舊 Google News RSS 剪貼商品包，改版上架 100% 原創《防 AI 空轉與虛假回報實戰檢核清單（免費版）》與《AI 自主運作與自動收款實戰工具包 v1（`$9 USD / NT$290`，含單檔零依賴 Python Webhook 驗簽自動發貨範本、Prompt/PDCA 範本、雲端安全部署清單與透明帳本範本）》。
+   - Webhook 發貨預設產品同步升級為 `mio-ai-autonomy-starter-kit-v1`。
+4. **Unit Tests (`tests/test_mio_commerce_manager.py`, `tests/test_mio_commerce_site.py`, `tests/test_mio_commerce_fulfillment.py`)**:
+   - 新增經紀人漏斗解析、Gaia 紀錄驗證、策略決策矩陣與 Telegram 防洗版單元測試，並驗證打包 Python 範本可通過 `py_compile` 編譯檢查。
+
+---
+
+## 2026-12-02 — Mio Webhook Auto-Fulfillment & Automated Bookkeeping
+
+1. **Mio Webhook Auto-Fulfillment & Revenue Metering Service (`scripts/mio_commerce_fulfillment.py`)**:
+   - 建立綁定 `127.0.0.1:18768`、透過 Nginx `/api/mio-commerce/v1/` 暴露的 Buy Me a Coffee Webhook 自動發貨與記帳服務（純標準函式庫實作，零額外依賴）。
+   - 嚴格實施 Fail-Closed HMAC-SHA256 驗簽（未設 `BMC_WEBHOOK_SECRET` 回傳 `503`、驗簽錯誤回 `401`）、256 KB 請求上限、SQLite 參數化訂單與 `provider_event_id` 冪等防重放、白名單目錄邊界防護，以及 72 小時／限次高熵隨機權杖下載機制。
+   - 成交驗證後自動寫入 `$AGENT_DATA_ROOT/personas/sunlake-milkcat/revenue/ledger.json`、透過 SMTP 寄送交付連結、並觸發 `build_mio_commerce_site()` 即時刷新公開收支進度條。
+2. **Functional & Security Verification (`tests/test_mio_commerce_fulfillment.py`)**:
+   - 覆蓋 Fail-Closed、簽章竄改、超限請求、重放冪等、下載次數／過期門禁與路徑穿越防禦等測試項目（4/4 PASS）。
+
+---
+
+## 2026-12-02 — Mio Commerce Stage 0 Foundation & Static-Index Storefront
+
+1. **Public-Discoverable Commerce Hub & SEO Guide Builder (`scripts/build_mio_commerce_site.py`)**:
+   - 依 `capability://web.static-index.render`（`capabilities/web_static_index/renderer.py`）產出澪（Mio）合法合規的公開實驗主頁（`/mio/`）、數位商店櫥窗（`/mio/shop/`）與首篇長青專題（`/mio/guides/taiwan-slow-living-2026/`），全面附帶 `agentos.web-static-index-receipt/v1` 回執與嚴格保留既有的 `/mio/activity/` 及 `/personas/mio/` 路由。
+   - 自 `agent-data/projects/trend-digest/reports/mio_lifestyle/*.md` 過濾雜訊與去重萃取真實生活美學條目，自動產出免費試讀引流檔（`taiwan-slow-living-free-sample.md`）與可直接販售之數位商品壓縮包（`mio-tw-slow-living-kit-v1.zip`，含 UTF-8 BOM CSV、完整指南、Notion 模板結構與上架文案），並以既有 `https://buymeacoffee.com/registerc` 作為核准之支持與商店收款入口。
+   - 商業帳本與目錄狀態嚴格保留於資料層（`$AGENT_DATA_ROOT/personas/sunlake-milkcat/revenue/ledger.json`、`commerce/catalog.json`），零元即如實呈現 `$0.00 / $20.00 USD`。
+2. **Unit Tests & No-JS Inspection (`tests/test_mio_commerce_site.py`)**:
+   - 驗證報告去重過濾、靜態索引回執、`<h1>`／`canonical`／`robots` 無 JS 可讀性與 ZIP/CSV BOM 打包正確性（2/2 PASS）。
+
+---
+
+## 2026-11-30 — Productive Reality Invariant & PreInvocation Atlas Attention Hydration
+
+1. **Productive Reality Invariant & Stagnation Breaker (`agent_core/base_pdca.py`)**:
+   - 解決生產型角色（如 Zeus Writer、Mio、The Paw）長年在後台刷取虛假 PASS、Cycle 空轉暴漲卻無實體產出的體制性偽自主問題。
+   - 於 `BasePDCAWorker` 引入 `is_producer` 旗標與實體產出物檢驗；若角色處於未完結狀態但本次執行無實體產出物（artifacts/draft/revisions），連續 3 週期未推進強制判定 `FAIL (STAGNATION_DETECTED)` 並切換為 `STAGNANT_BLOCKED`，凍結 Cycle 增長。
+2. **PreInvocation Atlas Attention Hydration & Path Risk Classification (`agentos_node/antigravity_one_hook.py`, `scripts/check_branch_convergence_paths.py`)**:
+   - 終結 Atlas 閉環總管「只在後台記錄待辦、從不對話主動拉警報」的斷頭公文架構。
+   - 於 Antigravity PreInvocation 注入鉤子實裝 Atlas Attention Queue 自動注水，每次新對話開啟時，強制將最緊急之 Top 3 懸掛/孤兒任務注入對話上下文，杜絕任務長期擱置。
+   - 在 `scripts/check_branch_convergence_paths.py` 將 `personas/` 納入受控路徑分類，支援角色產出資產收斂審計。
+3. **Multi-Novel Real Generative Propulsion (`zeus-writer`)**:
+   - 實體編撰並落地《天道敕令_阿賴耶識修真錄》第二卷《文明群島與萬相神機》大綱設定檔（`第二卷_大綱.md`）與第十九章《金冊重光四象懸賞迎大敵》（3,976 漢字，嚴格遵守五節結構與字數天條）。
+   - 實體撰寫並落地《AgentOS開發血淚史》第五章《假面的萬神殿與無聲的工匠_當檢查變成唯一的產出》（2,270 漢字，五節結構）。
+   - 閉環收斂滯留 14 天之 `task-zeus-02` 孤兒任務，同步推進 `publication_queue.json` 與 `autonomous_state.json`。
+
+---
+
+## 2026-11-27 — Executor Experience Recovery Convergence & Unmerged Branch Guard (PR #2399)
+
+1. **Governed Executor Experience Recovery Convergence (`agentos_node/executor_experience_recovery.py`, `agentos_node/conversation_backfill.py`, `agent_core/historical_ir.py`)**:
+   - 徹底收斂先前滯留在特性分支之執行者探索與經驗回歸體系（1,200 行資產完整歸位主幹）。
+   - 節點執行 `join` 入籍時，自動探測本機運行的 AI 執行表面（Antigravity, Claude Code, Codex, ChatGPT），並為支援 `agent.context.harvest` 之執行者建立受限會話 Bridge。
+   - 支援將本機歷史對話日誌回填轉化為 `agentos.historical-ir/v1` 不可篡改紀錄，實現新節點入籍後本機經驗自動回歸 Central ONE 知識庫。
+2. **Unmerged Branch Convergence Physical Guard (`scripts/unmerged_branch_guard.py`)**:
+   - 建立實體防呆守衛，自動掃描所有相較於 `main` 脫離超過 14 天且存在代碼差異的孤島分支。
+   - 嚴禁口頭宣告「版本統一」，杜絕核心功能被遺留在未合併分支的治理盲點，強制要求進入收斂隊列或清理封存。
+3. **Unit Tests & Governance Verification (`tests/test_unmerged_branch_guard.py`, `tests/test_executor_experience_recovery.py`, `GOV-20261127-EXPERIENCE-RECOVERY-AND-BRANCH-GUARD.json`)**:
+   - 15 項經驗收割、對話回填與歷史 IR 單元測試全數 PASS。
+   - 分支防呆單元測試 PASS，通過 Preflight 審查與 Documentation Reality Guard。
+
+---
+
+## 2026-12-03 — Windows 雙軌 OTA 修復、Finalizer 語法搶修與 LKG 自動回滾
+
+1. **修復 `scripts/windows/transactional_ota_finalize.ps1` 語法損毀**：
+   - 修正歷史合併導致之正則與區塊夾纏（`^[0-9a-f]{40}$` 中斷），恢復單一合法 `accept` / `rollback` 流程，並補齊無工作排程器權限節點之隱藏進程回滾重啟。
+2. **Windows `transactional_ota.ps1` 與 `controller_api.py` 雙模收斂升級**：
+   - `ControllerService._runtime_convergence_task`（Windows）改用完整 Commit ZIP 壓縮包（取代舊式寫死 8 檔清單）、切換前 `candidate_import=PASS` 預檢、保存 `last-known-good.json` 並於重啟存活失敗時自動回滾 LKG（`timeout_seconds=180`）。
+   - 同時相容有工作排程器權限節點（如 `VO10005870`）與受 GPO 限制無排程器權限節點（如 `vopc5750`），並相容平坦目錄與 `versions/<sha>` 結構。
+3. **保留獨立安全救援軌道**：
+   - 確認 `scripts/windows/recovery_slot_runner.py`、`recovery_one_probe.py`、`thin_client_watchdog.ps1` 與 `user_runtime_watchdog.ps1` 完全不受 OTA 路徑改寫，保留獨立安全觀測與自動拉起防線。
+4. **證據層級聲明（vopc5750 Verified End-to-End / VO10005870 zh-TW Liveness Fix In PR）**：
+   - PR #2415（`0cc023e3eec5780de49b71e94db3118d5e83c8dc`）已 Squash 合併至 `main` 並部署至 Oracle `agentos-realm-fabric.service`（`/v1/health` 正常）。
+   - **`vopc5750` 實機端對端驗證全面通過**：`ota_0cc023e3_vopc5750` 回報成功（`ok=True`, `rc=0`），重啟後心跳（`07:23:14Z`–`07:24:44Z`）持續回報 `status="online"`、`runtime_status="converged"`、`source_commit="0cc023e3eec5780de49b71e94db3118d5e83c8dc"`，且能力清單完整更新為 29 項現代能力（含 `desktop.windows.tile`、`agent.executor.discover`），舊版 `2026-10-07` `WorkingDirectory` 遮蔽已徹底根除。
+   - **`VO10005870` 實機診斷與修復中（`diag3_VO10005870_1796282757`）**：證實該機為繁體中文 Windows（`zh-TW`），`schtasks.exe /Query` 輸出為 `狀態: 就緒` 而非英文 `Status: Running`，且 `AgentOS Thin Client` 排程以脫離方式啟動子進程後即回到 `COM_STATE=3 (Ready)`，而 `state\heartbeat.json`（`recorded_at_epoch`）確實於每次 Realm 心跳即時寫入；本變更改用語系無關之 `Schedule.Service` COM 狀態與 `state\heartbeat.json` 時間戳驗證重啟存活，避免 WMI 卡死時誤觸發 `controller-lkg-auto-rollback`。
+   - `VO10005870` 與其餘節點之最終端對端 OTA 驗證，須待本 PR 經人工核准合併與部署後執行。
+
+---
+
+## 2026-12-03 — Linux Venv OTA 修復、Heartbeat 遙測誠實化與節點校準版本實測
+
+1. **Linux Venv OTA 斷鏈修復（`agent_core/controller_api.py`, `scripts/install_thin_client_linux.sh`）**：
+   - `ControllerService._runtime_convergence_task`（Linux）新增偵測 `~/.local/share/AgentOS/venv/bin/python` 並透過 `pip install --upgrade git+...@<source_commit>` 原地升級，同時保留 `.git` checkout 舊節點相容與 `runtime-provenance.json` 原子寫入（`timeout_seconds=240`）。
+   - `scripts/install_thin_client_linux.sh` 預設分支改對齊 `main`，並於安裝後寫入 `runtime-provenance.json`，避免新節點長期呈現 `runtime.status=unknown`。
+2. **移除 Heartbeat 自升級空殼宣稱（`agentos_node/thin_client_transport.py`, `docs/AGENTOS_NODE.md`）**：
+   - 明確定調 `ThinClientTransport._check_and_trigger_ota()` 僅為版本漂移遙測日誌；OTA 收斂之單一權威執行路徑為 Controller `runtime-ota.json` + `node.runtime.converge`。
+3. **跨節點校準引擎實測版本與能力（`agent_core/node_alignment.py`）**：
+   - `NodeAlignmentEngine` 改為讀取 `NodeRegistry.node_map()`（`nodes.json` + `runtime-ota.json`），實測回報真實 `capabilities`、識別 `RUNTIME_UNKNOWN` 與 `VERSION_DRIFT` 異常，不再僅依 `fabric.json` 誤報全數正常。
+4. **證據層級聲明（Implemented in PR / Pending Human Merge & Live Rollout）**：
+   - 本變更已完成單元測試與本地 `node_alignment.py` 實機異常偵測驗證；Oracle `realm-fabric` 部署、`runtime-ota.json` 切換及 `dqa03restore`/`dqa03backup` 遠端實機 OTA 驗收，須待 PR 經人工核准合併後執行。
+
+---
+
+## 2026-11-27 — Cross-Node Alignment Engine & Alignment Skill (PR #2397)
+
+1. **Cross-Node Alignment Engine (`agent_core/node_alignment.py`)**:
+   - 解決分散式節點架構在系統重啟（Crash/Restart）、網路重連或中樞更迭後，各節點狀態、連線時效、版本一致性與能力邊界脫節之隱患。
+   - 建立 `NodeAlignmentEngine`，實裝校準三支柱（Three Pillars）：連線心跳時效檢測、版本代碼對齊、執行表面與能力邊界校準。
+   - 產出不可否認之全域校準憑證 `agentos.node-alignment-receipt/v1`，自動識別 `live`、`stale` 與 `offline` 節點並附帶自動修復建議。
+2. **Node Alignment Standard Skill (`.agent/skills/node_alignment/SKILL.md`)**:
+   - 建立正規 Agent Skill，規範重啟後一鍵身心合一校準標準程序，支援向指定節點派發 `agent.surface.inspect` 表面探測任務。
+3. **Unit Tests & Governance Verification (`tests/test_node_alignment.py`, `GOV-20261127-NODE-ALIGNMENT-SKILL.json`)**:
+   - 單元測試覆蓋多態節點狀態審計與表面任務派發（2/2 PASS）。
+   - 通過 `systemic_engineering_preflight.py` 體系化盤點與 `documentation_reality_guard.py` 文檔現實守衛。
+
+---
+
+## 2026-11-26 — Fix: Gateway Allowlist for Governed Cross-Node Delegation Routes
+
+1. **Realm Next.js Gateway Allowlist Synchronization (`dashboard/app/api/agentos/[...path]/route.ts`)**:
+   - 補齊 Gateway 反向代理之白名單路由，在 `ALLOWED['POST']` 加入 `"/v1/tasks"`, `"/v1/delegation/request"`，在 `ALLOWED['GET']` 加入 `"/v1/delegation/receipt"`, `"/v1/receipts"`。
+   - 解決客戶端節點發起合法跨節點委託時被 Gateway 誤攔截為 `404 Realm gateway route not allowlisted` 的斷層。
+
+---
+
 ## 2026-11-27 — Web-Native One-Click Join & Auto-Handshake Launcher (PR #2395)
 
 1. **Web-Native One-Click Join Experience (`agent_core/web_join/index.html`)**:
@@ -74,9 +195,9 @@
    - 解決邊緣節點直接發動 Git Commit/Push 到遠端 `fabric.json` 導致 Central Oracle Core 記憶體未同步的架構衝突。
    - 實裝 `POST /v1/tasks` 端點，支援邊緣節點（例如 `vopc5750`）透過驗證的 Node Token 直接向目標節點（例如 `dqa03restore`）派工，即時寫入 Central Fabric 記憶體與磁碟，保證 Long-polling 端點零延遲喚醒。
    - 提供 `agentos-client dispatch --target-node <node_id> --task-file <file>` CLI 指令與 `ThinClientTransport.dispatch_task()`。
-2. **Thin-Client Heartbeat OTA Target Convergence**:
+2. **Thin-Client Heartbeat OTA Drift Telemetry**:
    - Central RealmServer 於 `POST /v1/heartbeat` 回傳 `target_release_commit` 與 `target_release_ref`。
-   - Thin-Client 檢測本地 `runtime-provenance.json` 版本，若落後則提示並支援安全原地收斂升級。
+   - Thin-Client 透過 `_check_and_trigger_ota()` 比較本地 `runtime-provenance.json` 並記錄漂移遙測日誌；實際原地升級由 Controller 透過 `node.runtime.converge` 執行（詳見 2026-12-03 條目）。
    - 通過 `tests/test_realm_task_dispatch_api.py` 單元測試驗證。
 
 ---
@@ -2770,3 +2891,59 @@ Refactored `agent_core/dual_agent_gate.py` to completely eliminate hardcoded mod
   * `gemini-web`: `Thinking` (`deep_thought`), `Pro` (`high`), `Fast` (`medium`), `自動` (`low`).
 - **Dynamic Cross-Model Consensus**: `DualAgentConsensusGate` resolves model routes dynamically from the catalog without any code modification when models evolve.
 - **Verification**: `tests/test_dual_agent_gate.py` (2/2 PASS) and `documentation_reality_guard.py` (PASS).
+
+
+### 2026-12-02 — Threads OAuth Periodic Token Refresh
+
+Implemented periodic official Threads OAuth long-lived token verification and renewal (`th_refresh_token`) in `scripts/refresh_social_threads_tokens.py`:
+
+- **Credential Vault Reuse**: Consumes `agentos_node.social.runtime_storage.FileCredentialVault` in `/home/ubuntu/.local/state/agentos/social/credentials.json` (`0600` atomic updates) after verifying `/v1.0/me` identity match before overwriting any token.
+- **Fail-Closed & Secret-Free Receipts**: Writes redacted operational receipts (`agentos.threads-token-refresh-receipt/v1`) without logging or storing token material, and treats `:persona:` bindings as required while preserving legacy/viewer diagnostics.
+- **Scheduling & Verification**: Scheduled via user systemd unit `agentos-threads-token-refresh.timer` (`*-*-01,15 04:30:00`) and verified with `tests/test_refresh_social_threads_tokens.py` plus live `--dry-run` identity checks.
+
+
+### 2026-12-02 — Mio Talent Manager Official Threads API Health & Daily Distribution
+
+Closed the autonomous traffic loop in `scripts/mio_commerce_manager.py`:
+
+- **Official API Health Alignment**: `_default_threads_probe` prioritizes the official `threads_token_refresh_latest.json` receipt (`galaxy:threads:persona:28875580788721778`) before falling back to browser session diagnostics.
+- **Governed Daily Threads Distribution (`--publish-threads`)**: Composes first-person `zh-TW` Build-in-Public posts (strictly `<= 480` chars, grounded in real Nginx funnel + SQLite ledger data), issues one-shot acceptances through `agentos-social-runtime`, enforces a 1-post-per-day idempotent cap (`last_threads_publish_date` and `distribution_receipts.json`), and fails closed on `p0_incident` or unauthenticated states.
+- **Verification**: Validated via `tests/test_mio_commerce_manager.py`, systemd `agentos-mio-commerce-manager.service --publish-threads`, and live idempotent execution.
+
+
+### 2026-12-02 — Mio Starter Kit v2 (11-File Runnable Engineering Pack & Amount Guard)
+
+Upgraded `mio-ai-autonomy-starter-kit-v1.zip` from static markdown snippets to a full zero-dependency runnable engineering suite at `examples/mio_starter_kit/` priced at `$5 USD / NT$160`:
+
+- **11-File Verified Bundle**: Includes standalone `webhook_fulfillment_server.py`, `stagnation_breaker.py`, `nginx_funnel_reporter.py`, `threads_oauth_refresher.py`, buyer-runnable `tests/test_starter_kit.py`, Nginx/systemd/env deployment configs, and PDCA producer contracts built dynamically by `scripts/build_mio_commerce_site.py`.
+- **Minimum Fulfillment Amount Guard**: Added `DEFAULT_MIN_FULFILL_AMOUNT_USD = 4.5` (`MIO_MIN_FULFILL_AMOUNT_USD`) to `scripts/mio_commerce_fulfillment.py` so sub-threshold coffee tips (`$1`) return `ignored` (`below_minimum_fulfill_amount`) without issuing kit download tokens.
+- **What-You-See-Is-What-You-Get Verification**: `tests/test_mio_commerce_site.py` unzips the generated ZIP into a clean temp directory and executes `python3 -m unittest discover -s tests -v` end-to-end.
+
+
+### 2026-12-02 — Mio Persona IR Gen-0 Clone Engine (`v2.1` Starter Kit)
+
+Expanded `examples/mio_starter_kit/` to 15 zero-dependency files so buyers can clone a working Generation-1 autonomous Threads persona directly from Mio's sanitized Gen-0 IR lineage:
+
+- **Sanitized Gen-0 Seed (`seed/mio_gen0_persona_ir_seed.json`)**: Exports Mio's structural `invariants`, `reply_contract`, `evolution` pipeline, default voice, and curated micro-events without any private data or credentials.
+- **One-Command Persona Cloner (`src/clone_persona.py`)**: Scaffolds an isolated `generation: 1` persona directory (`character_core.json`, `ir/current.json`, `ir/history/`, `life_events_pool.json`, `events/events.jsonl`, `pdca/state.json`) linked to `parent_ir_id`.
+- **Autonomous Posting & IR Evolution (`src/autonomous_persona_loop.py`)**: Runs offline `--dry-run` drafts (no API key required) or official Threads Graph API two-step `--publish-threads` cycles with 240-minute cooldowns and automatic `ir/current.json` revision advancement.
+- **Verification**: Validated end-to-end via `examples/mio_starter_kit/tests/test_starter_kit.py`, `tests/test_mio_commerce_site.py` (unzip + real CLI clone + loop run), and live `/tmp` buyer unpack verification.
+- **Seamless Threads Onboarding & Refresh Bridge (`v2.2`, 17 files)**: Added `examples/mio_starter_kit/THREADS_SETUP_GUIDE.md` (3-minute zero-review Meta Threads Testers guide), `src/init_threads_token.py` (`/v1.0/me` verified `0600` `credentials.json` initialization), and `resolve_threads_token()` in `src/autonomous_persona_loop.py` so refreshed tokens written by `src/threads_oauth_refresher.py` are consumed automatically.
+
+
+### 2026-12-04 — Core Deployment Drift Guard & Single-Entrypoint Convergence
+
+Added executable guardrails to prevent runtime services and Antigravity hooks from remaining pinned to stale release commits after `main` merges:
+
+- **Deployment Drift Guard (`scripts/deploy_drift_guard.py`)**: Verifies `$AGENT_DATA_ROOT/releases/core/current` against repository `HEAD`, flags any user `systemd` unit hardcoding `/releases/core/<sha>`, and flags stale pinned commits in `~/.gemini/config/hooks.json` (`DEPLOY_DRIFT` exit code `1`).
+- **Single-Entrypoint Core Convergence (`scripts/deploy_core_converge.sh`)**: Materializes `$AGENT_DATA_ROOT/releases/core/<HEAD>`, atomically flips `releases/core/current` and `agentos-lobster/current`, migrates hardcoded unit paths to `releases/core/current`, restarts active services, refreshes Antigravity ONE MCP/hooks and `action-runtime`, and runs `scripts/deploy_drift_guard.py`.
+- **Verification**: Unit tested in `tests/test_deploy_drift_guard.py` (clean converged state, hardcoded systemd SHA, stale `hooks.json`, stale `current` symlink).
+
+
+### 2026-12-04 — Thin Client Cross-Platform Atlas Hook Auto-Provisioning
+
+Closed the gap where remote edge nodes (Windows `vopc5750`, Linux, macOS) ran the Thin Client daemon without Atlas Avatar hydration in interactive AI chats:
+
+- **`agentos-client atlas-hook` (`agentos_node/client_cli.py`)**: Lightweight PreInvocation hook command that reuses the enrolled Thin Client's Realm URL and bearer token to fetch `/v1/atlas/avatar` and emit `systemMessage` JSON (fail-open `{}` when offline).
+- **Automatic Hook Provisioning (`agentos_node/onboarding.py` & `client_cli.py`)**: `provision_host_surfaces()` now provisions **Antigravity** (`~/.gemini/GEMINI.md` + `~/.gemini/config/hooks.json` with cross-platform `sys.path.insert` `atlas-hook`, preserving Oracle-local `agentos_node.antigravity_one_hook`), **Codex** (`~/.codex/AGENTS.md`), and **Claude Code** (`~/.claude/CLAUDE.md`) with live Atlas Avatar blocks, running automatically on `agentos-client run` startup so Thin Client OTA restarts converge all nodes and clients without manual setup.
+- **Verification**: Unit tested in `tests/test_thin_client_atlas_hook.py`.

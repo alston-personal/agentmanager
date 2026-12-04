@@ -1,0 +1,56 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-20261203-WINDOWS-OTA-WMI-FREE-CONVERGE",
+  "goal": "根除 Windows OTA 對阻塞式 WMI (Get-CimInstance Win32_Process / Get-ScheduledTask) 的同步依賴，使主腳本完全 WMI-Free 並於延遲重啟階段導入 4 秒限時探測與 schtasks.exe / CreateToolhelp32Snapshot / Get-Process 備援，解決 VO10005870 因 Winmgmt 卡死導致的 120s 逾時問題",
+  "risk_tier": "high",
+  "phase": "implementation",
+  "status": "in-progress",
+  "ready_for_implementation": true,
+  "review_status": "reviewed",
+  "reviewers": [
+    "alston",
+    "antigravity.planner"
+  ],
+  "evidence_refs": [
+    "tests/test_controller_api.py",
+    "tests/test_runtime_ota.py",
+    "tests/test_windows_transactional_ota_contract.py",
+    "tests/test_runtime_ota_download_integrity.py",
+    "docs/CURRENT_STATE.md",
+    "scripts/documentation_reality_guard.py",
+    "scripts/systemic_engineering_preflight.py"
+  ],
+  "scope_inventory": [
+    "agent_core/controller_api.py：Windows 主腳本移除 Get-CimInstance 與 Get-ScheduledTask，改以 kernel32 CreateToolhelp32Snapshot 解析父進程 client_cli PID 與執行檔路徑，並以 schtasks.exe /Query 檢測排程器",
+    "agent_core/controller_api.py：延遲重啟 helper 將 Get-CimInstance 包入 Start-Job + Wait-Job -Timeout 4，若 WMI 卡死自動退回 schtasks.exe /End /Run 與 Get-Process StartTime 驗活",
+    "tests/test_controller_api.py 與 docs/CURRENT_STATE.md 同步驗證與實機診斷證據紀錄"
+  ],
+  "existing_capabilities": [
+    "沿用 Python zipfile 選擇性解壓縮、candidate_import=PASS 預檢與 last-known-good.json 自動回滾",
+    "沿用 deploy-realm-fabric-core.yml 自動部署管線"
+  ],
+  "authority_map": [
+    "GitHub protected branch 人工核准：main 分支合併權限（AWAITING_HUMAN_APPROVAL）",
+    "Oracle 自動部署權限：合併後由 Deploy Realm Fabric Core 更新實機"
+  ],
+  "failure_modes": [
+    "WMI/Winmgmt 完全卡死（已於 VO10005870 實機 process.inspect 證實 15s 逾時）：主腳本零 WMI 調用，延遲 helper 最多等 4s 即放棄 WMI 改走 schtasks.exe + Get-Process",
+    "schtasks.exe 查詢無排程器（例如 vopc5750）時 stderr 觸發 PowerShell ErrorAction Stop：於 schtasks.exe 調用前後切換 ErrorActionPreference=Continue 防止誤報例外"
+  ],
+  "unknowns": [
+    "VO10005870 與 vopc5750 之實機 OTA 成功驗收須待本 PR 合併並自動部署後執行"
+  ],
+  "implementation_plan": [
+    "將 controller_api.py Windows 主腳本改為完全無 WMI 之 CreateToolhelp32Snapshot + schtasks.exe",
+    "於延遲 helper 加入 4 秒 Wait-Job 限時 WMI 探測與 Get-Process / schtasks.exe 備援",
+    "補齊單元測試、CURRENT_STATE.md 與 preflight 紀錄"
+  ],
+  "verification_plan": [
+    "PYTHONPATH=. python3 -m pytest tests/test_controller_api.py tests/test_runtime_ota.py tests/test_windows_transactional_ota_contract.py tests/test_runtime_ota_download_integrity.py -v",
+    "python3 scripts/documentation_reality_guard.py --worktree",
+    "python3 scripts/systemic_engineering_preflight.py --base origin/main"
+  ],
+  "rollback_plan": [
+    "透過 git revert 回退本 PR；尚未合併與部署前對線上節點零影響"
+  ]
+}

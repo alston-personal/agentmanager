@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from agentos_node.conversation_backfill import backfill_conversation_candidates
+from agentos_node.executor_experience_recovery import enqueue_executor_experience_harvest
 from agentos_node.onboarding import check_node_supervisor, install_node_supervisor, provision_host_surfaces
 from agentos_node.thin_client import NodeIdentity, ThinClient, ThinClientPolicy, render_json
 from agentos_node.thin_client_transport import ClientConfig, ThinClientTransport, build_client
@@ -105,6 +107,43 @@ def _save_default_policy(
     print(path)
 
 
+def _run_atlas_hook(config_path: Path, timeout: float = 4.0) -> int:
+    """Fetch Atlas Avatar context from the enrolled ONE Realm for PreInvocation hydration."""
+    import urllib.request
+
+    try:
+        config = ClientConfig.load(config_path)
+    except Exception:
+        print("{}")
+        return 0
+
+    url = f"{config.one_url.rstrip('/')}/v1/atlas/avatar"
+    headers = {"Accept": "application/json"}
+    if config.node_token:
+        headers["Authorization"] = f"Bearer {config.node_token}"
+    req = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        print("{}")
+        return 0
+
+    envelope = {
+        "source": "ONE_THIN_CLIENT_ATLAS_HOOK",
+        "node_id": config.node_id,
+        "realm_id": config.realm_id,
+        "role_avatar": payload.get("role_avatar", payload),
+    }
+    msg = (
+        "AgentOS ONE remote Thin Client Atlas Avatar hydration. "
+        "Obey role_avatar.mission, pitfalls_guardrails, and self_awakening_rule.\n"
+        + json.dumps(envelope, ensure_ascii=False)
+    )
+    print(json.dumps({"systemMessage": msg}, ensure_ascii=False))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog='agentos-client')
     parser.add_argument('--config', type=Path, default=_default_config())
@@ -125,6 +164,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_join.add_argument('--expires-minutes', type=int, default=10)
     p_join.add_argument('--timeout-seconds', type=int, default=600)
     p_join.add_argument('--stage-only', action='store_true', help='claim and validate a replacement Realm binding without activating the lifecycle supervisor')
+    p_join.add_argument('--historical-projects-root', type=Path, help='optional <project>/logs/conversations root for bounded post-join candidate backfill')
+    p_join.add_argument('--historical-candidate-root', type=Path, help='local output root for reviewable historical Experience candidates')
+    p_join.add_argument('--historical-ir-root', type=Path, help='local output root for immutable Historical IR records')
+    p_join.add_argument('--historical-max-conversations', type=int, default=100)
 
     p_enroll = sub.add_parser('enroll', help='legacy one-time invitation enrollment')
     p_enroll.add_argument('--one', required=True, help='ONE base URL')
@@ -139,6 +182,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser('verify', help='verify an already-enrolled Node including lifecycle supervisor and persist regression evidence')
     sub.add_parser('once', help='heartbeat, refresh discovery, pull tasks once, execute, return receipts')
     sub.add_parser('run', help='run persistent polling daemon')
+    sub.add_parser('atlas-hook', help='PreInvocation hook: fetch Atlas Avatar context from ONE Realm')
 
     p_dispatch = sub.add_parser('dispatch', help='dispatch task to another node via ONE runtime API')
     p_dispatch.add_argument('--target-node', required=True, help='target node ID')
@@ -156,6 +200,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f'error: {exc}', file=sys.stderr)
             return 2
         return 0
+
+    if args.command == 'atlas-hook':
+        return _run_atlas_hook(args.config)
 
     policy = _load_policy(args.policy)
 
@@ -224,7 +271,17 @@ def main(argv: list[str] | None = None) -> int:
         surfaces = provision_host_surfaces(node_id=config.node_id, realm_id=config.realm_id, config_path=args.config)
         print(f'[agentos-client] host surface provisioning: {surfaces}', flush=True)
         completion = transport.complete_join(before_manifest, lifecycle=lifecycle)
-        print(render_json({'ok': bool(completion.get('node_ready')), 'realm_id': config.realm_id, 'node_id': config.node_id, 'config': str(args.config), 'lifecycle': lifecycle, 'surfaces': surfaces, 'completion': completion}))
+        executor_recovery = enqueue_executor_experience_harvest(transport.client.capability_manifest())
+        historical_backfill = None
+        if args.historical_projects_root:
+            candidate_root = args.historical_candidate_root or (args.config.parent / 'experience-candidates')
+            historical_backfill = backfill_conversation_candidates(
+                projects_root=args.historical_projects_root,
+                candidate_root=candidate_root,
+                historical_ir_root=args.historical_ir_root,
+                max_conversations=args.historical_max_conversations,
+            )
+        print(render_json({'ok': bool(completion.get('node_ready')), 'realm_id': config.realm_id, 'node_id': config.node_id, 'config': str(args.config), 'lifecycle': lifecycle, 'surfaces': surfaces, 'completion': completion, 'executor_experience_recovery': executor_recovery, 'historical_experience_backfill': historical_backfill}))
         return 0 if completion.get('node_ready') else 2
 
     if args.command == 'enroll':
@@ -233,9 +290,15 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     config = ClientConfig.load(args.config)
-    if args.command == 'run' and not _acquire_run_guard(config.node_id):
-        print(f'[agentos-client] another daemon already owns node identity: {config.node_id}', flush=True)
-        return 3
+    if args.command == 'run':
+        if not _acquire_run_guard(config.node_id):
+            print(f'[agentos-client] another daemon already owns node identity: {config.node_id}', flush=True)
+            return 3
+        try:
+            surfaces = provision_host_surfaces(node_id=config.node_id, realm_id=config.realm_id, config_path=args.config)
+            print(f'[agentos-client] startup host surface provisioning: {surfaces}', flush=True)
+        except Exception as exc:
+            print(f'[agentos-client] startup host surface provisioning skipped: {exc}', flush=True)
     transport = build_client(config, policy)
     if args.command == 'manifest':
         print(render_json(transport.client.capability_manifest()))
