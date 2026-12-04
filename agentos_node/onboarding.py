@@ -470,6 +470,38 @@ If the hook reports `ONE_IR_HEAD_UNRESOLVED`, do not reconstruct AgentOS state f
             }
         }
         mcp_cfg_file.write_text(json.dumps(mcp_data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+        # Provision PreInvocation hook for remote Atlas Avatar hydration unless Oracle-local hook is active
+        hooks_cfg_file = gemini_config_dir / "hooks.json"
+        hooks_data: dict[str, Any] = {}
+        if hooks_cfg_file.exists():
+            try:
+                hooks_data = json.loads(hooks_cfg_file.read_text(encoding="utf-8"))
+            except Exception:
+                hooks_data = {}
+        existing_hook_text = json.dumps(hooks_data, ensure_ascii=False)
+        if "agentos_node.antigravity_one_hook" not in existing_hook_text:
+            hook_cmd = (
+                f'"{sys.executable}" -m agentos_node.client_cli --config "{cfg_path}" atlas-hook'
+            )
+            hooks_data["agentos-one-preinvocation"] = {
+                "PreInvocation": [
+                    {
+                        "command": hook_cmd,
+                        "timeout": 8,
+                        "type": "command",
+                    }
+                ],
+                "enabled": True,
+            }
+            hooks_cfg_file.write_text(
+                json.dumps(hooks_data, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            results["antigravity_hook"] = "PROVISIONED"
+        else:
+            results["antigravity_hook"] = "PRESERVED_ORACLE_LOCAL"
+
         results["antigravity"] = "PROVISIONED"
     except Exception as exc:
         results["antigravity"] = f"ERROR: {exc}"
