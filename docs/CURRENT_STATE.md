@@ -1,3 +1,14 @@
+## 2026-12-04 — Wire IR Relation Dynamic Lazy Projection into PreInvocation Hook (WBS-2)
+
+1. **PreInvocation Hook Tiered IR Projection (`agentos_node/antigravity_one_hook.py`, `agent_core/ir_relation_index.py`)**:
+   - 將原已合併但未接線的 `agent_core/ir_relation_index.py`（`project_canonical_ir`）正式接入 `antigravity_one_hook.build_injection()`。
+   - 保留原有 `canonical_ir`（`agentos.ir/v1`）100% 向下相容，同時在 PreInvocation envelope 內並行輸出 `projected_ir`（`agentos.projected-ir/v1`，含 L1 骨架目標、首要待辦與 L2 意圖關聯 Top-K 決策召回），並於異常時安全降級不阻斷主流程。
+   - 修正 `agent_core/ir_relation_index.py` 優先讀取 `AGENT_DATA_ROOT` 環境變數，消除硬編碼路徑。
+2. **Verification (`tests/test_ir_relation_index.py`, `tests/test_thin_client_atlas_hook.py`)**:
+   - 新增 PreInvocation Hook 接線整合測試，驗證 `projected_ir` 輸出契約與既有 Hook 測試全數通過。
+
+---
+
 ## 2026-12-02 — Mio Commercial Talent Manager (Gaia-Reviewed Project-Derived Role) & Cloneable Kit v2.2
 
 1. **Direct Buy Me a Coffee Shop Checkout Binding (`scripts/build_mio_commerce_site.py`, `tests/test_mio_commerce_site.py`)**:

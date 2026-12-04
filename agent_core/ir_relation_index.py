@@ -15,6 +15,7 @@ IR Relation Index & Dynamic Lazy Projection (IR-INDEX-01, IR-INDEX-02)
 from __future__ import annotations
 
 import json
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -148,8 +149,8 @@ def project_canonical_ir(
     pending_tasks = raw_ir.get("pending_tasks", [])
     active_goal = raw_ir.get("goal") or raw_ir.get("continuation", {}).get("next_action") or ""
 
-    # 若無指定 data_root 則使用預設
-    root = data_root or Path("/home/ubuntu/agent-data")
+    # 若無指定 data_root 則優先讀取 AGENT_DATA_ROOT
+    root = data_root or Path(os.environ.get("AGENT_DATA_ROOT", "/home/ubuntu/agent-data"))
     graph = load_or_rebuild_ir_graph(root)
 
     # 依據意圖進行概念檢索

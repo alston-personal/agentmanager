@@ -238,6 +238,28 @@ def _load_atlas_avatar(data_root: Path) -> dict[str, Any]:
     }
 
 
+def _build_projected_ir(
+    ir: dict[str, Any],
+    data_root: Path,
+    query_intent: str = "",
+) -> dict[str, Any]:
+    """透過 ir_relation_index 產出 L1 骨架 + L2 關聯決策動態投影，與 canonical_ir 並行輸出。"""
+    try:
+        from agent_core.ir_relation_index import project_canonical_ir
+
+        return project_canonical_ir(
+            ir,
+            query_intent=query_intent,
+            data_root=data_root,
+        )
+    except Exception as exc:
+        return {
+            "schema_version": "agentos.projected-ir/v1",
+            "projection_mode": "fallback_unavailable",
+            "error": type(exc).__name__,
+        }
+
+
 def build_injection(
     payload: dict[str, Any],
     gateway: OracleLocalGateway | None = None,
@@ -275,6 +297,16 @@ def build_injection(
 
     ir = _compact_ir(result, execution_head, canonical_ir, index_id)
     executor_class, identity_bound = _executor_identity(payload.get("modelName"))
+    resolved_data_root = (
+        getattr(one, "data_root", None)
+        or Path(os.environ.get("AGENT_DATA_ROOT", "/home/ubuntu/agent-data"))
+    )
+    query_intent = str(
+        payload.get("userPrompt")
+        or payload.get("prompt")
+        or ir.get("goal")
+        or ""
+    )
 
     envelope = {
         "schema": HOOK_SCHEMA,
@@ -295,10 +327,8 @@ def build_injection(
         "executor_identity_source": "preinvocation-modelName",
         "model_name": payload.get("modelName"),
         "credential_exposed": False,
-        "role_avatar": _load_atlas_avatar(
-            getattr(one, "data_root", None)
-            or Path(os.environ.get("AGENT_DATA_ROOT", "/home/ubuntu/agent-data"))
-        ),
+        "role_avatar": _load_atlas_avatar(resolved_data_root),
+        "projected_ir": _build_projected_ir(ir, resolved_data_root, query_intent=query_intent),
         "canonical_ir": ir,
     }
     message = (
