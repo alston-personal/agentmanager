@@ -83,7 +83,7 @@ description: 啟動第一性原理六階段執行框架（任務釐清 → 第�
 
 ## 相關文件
 
-- **技能文件**: `skills/first-principles-executor/SKILL.md`
+- **技能文件**: `.agent/skills/first-principles-executor/SKILL.md`
 - **知識庫**: `knowledge/`
 - **案例範例**: `knowledge/projects/LeopardCat_Tarot_Lessons.md`
 
