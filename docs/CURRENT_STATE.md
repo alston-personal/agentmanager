@@ -1,3 +1,11 @@
+## 2026-12-04 — Upgrade `/join` Page: Separate Cloud AI / MCP Onboarding & Transparent Security Governance
+
+1. **Dual-Track `/join` Page (`agent_core/web_join/index.html`, `tests/test_web_join_onboarding.py`)**:
+   - 明確分流「本機節點入籍（`.cmd`/`.sh`）」與「雲端 AI Agent / MCP 接入（`https://agentos.milkcat.org/mcp`，不執行本機腳本）」，避免外部雲端 AI 因被迫下載本機腳本而觸發安全攔截。
+   - 補齊透明安全治理說明：純文字腳本事前檢視、`realm-alston` 授權審核者、能力圍欄範圍，以及管理 Console 節點憑證撤銷（Revoke）流程。
+
+---
+
 ## 2026-12-04 — Wire IR Relation Dynamic Lazy Projection into PreInvocation Hook (WBS-2)
 
 1. **PreInvocation Hook Tiered IR Projection (`agentos_node/antigravity_one_hook.py`, `agent_core/ir_relation_index.py`)**:

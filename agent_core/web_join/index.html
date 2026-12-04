@@ -258,8 +258,50 @@
       </ul>
     </div>
 
+    <div class="status-card" style="margin-top: 20px;">
+      <div class="status-header">
+        <span>🤖 雲端 AI Agent / MCP 接入（不需下載或執行本機腳本）</span>
+        <span>Protocol: MCP / HTTPS</span>
+      </div>
+      <ul class="steps-list">
+        <li class="step-item">
+          <div class="step-indicator">1</div>
+          <span><strong>不執行本機腳本</strong>：雲端 AI 助理請勿下載或執行 <code>.cmd</code> / <code>.sh</code> 檔案。</span>
+        </li>
+        <li class="step-item">
+          <div class="step-indicator">2</div>
+          <span><strong>MCP 端點</strong>：透過 <code>https://agentos.milkcat.org/mcp</code>（需由 Realm 擁有者簽發 Bearer Token 授權）直接連線 ONE。</span>
+        </li>
+        <li class="step-item">
+          <div class="step-indicator">3</div>
+          <span><strong>健康檢查與管理授權</strong>：<code>GET https://agentos.milkcat.org/v1/health</code>；人工帳號授權請前往 <a href="https://agentos.milkcat.org/" style="color: var(--accent);">管理 Console</a>（Google / GitHub / Facebook / LINE）。</span>
+        </li>
+      </ul>
+    </div>
+
+    <div class="status-card" style="margin-top: 20px;">
+      <div class="status-header">
+        <span>🛡️ 安全驗證、授權審核與節點撤銷說明</span>
+        <span>Transparent Governance</span>
+      </div>
+      <ul class="steps-list">
+        <li class="step-item">
+          <div class="step-indicator">i</div>
+          <span><strong>純文字可檢視</strong>：<code>agentos-join.cmd</code> 與 <code>agentos-join.sh</code> 皆為純文字腳本，執行前可直接以編輯器檢查完整內容。</span>
+        </li>
+        <li class="step-item">
+          <div class="step-indicator">i</div>
+          <span><strong>審核者與權限</strong>：<code>realm-alston</code> 由 Realm 擁有者於管理 Console 審核；Thin Client 僅在授權能力圍欄內運作。</span>
+        </li>
+        <li class="step-item">
+          <div class="step-indicator">i</div>
+          <span><strong>隨時撤銷 (Revoke)</strong>：可隨時停止本機 Thin Client 進程，並於 <a href="https://agentos.milkcat.org/" style="color: var(--accent);">管理 Console</a> 立即撤銷該節點 Token 與存取權限。</span>
+        </li>
+      </ul>
+    </div>
+
     <div class="footer-note">
-      工程調試相容提示：在終端機執行 <code>curl -sSL https://studio.milkcat.org/join | bash</code> 或 <code>irm https://studio.milkcat.org/join | iex</code> 仍將繼續自動原生支援。
+      進階本機終端機安裝指令（僅供人類於可信本機先檢視腳本內容後使用）：<code>curl -sSL https://studio.milkcat.org/join | bash</code> 或 <code>irm https://studio.milkcat.org/join | iex</code>。
     </div>
   </div>
 
