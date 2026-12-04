@@ -1,0 +1,51 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-20261205-IR-RECALL-QUALITY",
+  "goal": "限制投影召回至同專案且與目前意圖相關的決策。",
+  "risk_tier": "high",
+  "phase": "design",
+  "status": "proposed",
+  "ready_for_implementation": false,
+  "review_status": "pending",
+  "scope_inventory": [
+    "關聯圖建置、快取讀寫與召回排序",
+    "Antigravity PreInvocation 的 projected_ir 消費端與測試"
+  ],
+  "existing_capabilities": [
+    "沿用 project_canonical_ir、關聯圖與既有投影契約"
+  ],
+  "authority_map": [
+    "ONE Canonical IR 保有接續權威，投影只提供輔助內容",
+    "核心變更須經獨立審查，受保護分支由人類另行授權"
+  ],
+  "failure_modes": [
+    "跨專案召回混入 Mio 決策",
+    "多個世代共用決策 ID 而串錯摘要",
+    "無關兜底、無序截斷與結果超限",
+    "舊快取保留錯誤關聯"
+  ],
+  "implementation_plan": [
+    "以明確專案身分過濾候選，決策 ID 納入世代",
+    "優先使用明確意圖，設定相關度門檻與穩定排序，嚴守召回上限",
+    "以索引版本使舊快取失效，保持 Canonical IR 與 Hook envelope 契約"
+  ],
+  "verification_plan": [
+    "用 Core 與 Mio 共用概念的樣本驗證跨專案隔離",
+    "驗證多世代、無匹配、排序、上限與舊快取重建",
+    "執行關聯索引和 Hook 整合測試，部署後另驗收實機投影"
+  ],
+  "rollback_plan": [
+    "回退程式版本並依回退版本重建關聯圖快取，保留 Canonical IR"
+  ],
+  "unknowns": [
+    "須確認 production 中 project_id 缺失比例及相關度門檻對有效召回的影響"
+  ],
+  "reviewers": [
+    "獨立核心審查者待指派"
+  ],
+  "evidence_refs": [
+    "agent_core/ir_relation_index.py",
+    "agentos_node/antigravity_one_hook.py",
+    "tests/test_ir_relation_index.py"
+  ]
+}
