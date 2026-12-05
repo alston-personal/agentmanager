@@ -13,9 +13,11 @@ import urllib.request
 from datetime import datetime, timezone
 
 ROUTES = {
-    "/personas/mio/": ("text/html", ("澪", "/personas/mio/wardrobe/")),
+    # Landing page links onward to Mio Room; the wardrobe is not linked from
+    # here (it is linked from the observer page and probed directly below).
+    "/personas/mio/": ("text/html", ("澪", "/mio-room/")),
     "/personas/mio/wardrobe/": ("text/html", ("試穿",)),
-    "/personas/mio/observer/": ("text/html", ("澪的內心窗口", "/personas/mio/")),
+    "/personas/mio/observer/": ("text/html", ("澪的內心窗口", "/personas/mio/", "/personas/mio/wardrobe/")),
     "/personas/mio/activity.json": ("application/json", ()),
 }
 
