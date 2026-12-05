@@ -317,6 +317,17 @@ Added `.agent/skills/monthly_report` establishing a two-tier cross-node monthly 
 
 ---
 
+## 2026-12-04 — Atlas Full-Context Hydration & Client Incident Return Loop (`agentos_node/one_mcp.py`, `agentos_node/one_mcp_stdio.py`, `agentos_node/antigravity_one_hook.py`)
+
+1. **Unified Atlas Avatar Hydration (Topology + Skills + Memory + Guardrails)**:
+   - Unified `agentos_node/antigravity_one_hook.py` (`_load_atlas_avatar`) and `agentos_node/one_mcp.py` (`_load_universal_atlas_avatar`) so all surfaces receive `system_topology_summary`, `skills_index`, `recent_memory_excerpt`, `top_attention_items`, and non-truncated `pitfalls_guardrails` (4000-char cap).
+   - Hardened `self_awakening_rule` to prohibit bluffing on missing topology/knowledge (`ONE_KNOWLEDGE_GAP` / `ONE_MCP_UNREACHABLE`).
+2. **Client Incident Return Tool (`one_report_incident`)**:
+   - Added `one_report_incident` to `agentos_node/one_mcp.py` and `agentos_node/one_mcp_stdio.py` (`report_client_incident`) to drop sanitized Append-Only incident cards (`agentos.atlas-incident/v1`) into `$AGENT_DATA_ROOT/personas/system-atlas/inbox/`.
+   - Verified with `tests/test_atlas_avatar_hydration.py`, `tests/test_one_mcp.py`, and `tests/test_antigravity_one_hook.py`.
+
+---
+
 ## 2026-11-20 — Universal Atlas Fork Snapshot in ONE MCP `resolve()` (`agentos_node/one_mcp.py`)
 
 1. **Cross-surface Atlas Avatar parity (Gemini, Codex, Claude Code, Web GPT)**:
