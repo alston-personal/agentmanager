@@ -139,3 +139,5 @@ AgentOS is an active research and engineering project. Some subsystems are produ
 ## Mio external public discovery (experimental)
 
 `#1825` introduces a standalone, no-write public candidate receipt projection (`scripts/persona_public_discovery_contract.py`). It is **not** a live Threads feed connector or external reply executor. The existing owned-post `post.read` response cannot authorize external discovery. Actual public-source adapter, Oracle receipt, independent account validation, and optional exact-parent replies remain unimplemented pending tests and governance. See `docs/mio-public-discovery-contract.md`.
+
+Mio public-route smoke markers (`scripts/mio_public_route_smoke.py`, checked by the Mio Public Routes Diagnostic) match the live site navigation: `/personas/mio/` links out to Mio Room (`/mio-room/`), and the wardrobe (`/personas/mio/wardrobe/`) is linked from `/personas/mio/observer/`.
