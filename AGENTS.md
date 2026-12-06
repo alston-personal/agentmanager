@@ -92,6 +92,8 @@ Architecture-sensitive implementation changes and code modifications MUST update
 - `ONBOARDING.md`
 - `AGENTS.md`
 
+Mio public-route smoke markers (`scripts/mio_public_route_smoke.py`, checked by the Mio Public Routes Diagnostic) match the live site navigation: `/personas/mio/` links out to Mio Room (`/mio-room/`), and the wardrobe (`/personas/mio/wardrobe/`) is linked from `/personas/mio/observer/`.
+
 ### Three Lines of Defense:
 1. **First Line (Active Development & PDCA Lifecycle)**: "動 Code 必動 Doc，兩者為不可分割的原子操作"。Paw 的實作完成標準 (Definition of Done) 必須包含文檔同步；Claw 在 Check 階段主動執行工作區同步審計 (`python3 scripts/documentation_reality_guard.py --worktree`)，若代碼變更而文檔未動，直接裁定 `FAIL` 打回重做。
 2. **Second Line (Pre-Commit Physical Hook)**: Git pre-commit hook 強制執行 `python3 scripts/documentation_reality_guard.py --staged`。任何未帶權威文檔更新的代碼暫存變更在提交時立即被物理攔截。
