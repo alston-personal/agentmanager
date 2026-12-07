@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Any
 
 SCHEMA = "agentos.systemic-change-preflight/v1"
+REVIEW_RECEIPT_SCHEMA = "agentos.independent-review-receipt/v1"
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 HIGH_RISK_PREFIXES = (
     "agent_core/", "agentos_node/", ".github/workflows/",
     "governance/", ".agent/governance/", ".agent/CONSTITUTION.yaml",
@@ -29,6 +31,38 @@ def classify(paths: list[str]) -> str:
         p in HIGH_RISK_NAMES or p.startswith(HIGH_RISK_PREFIXES)
         for p in paths
     ) else "standard"
+
+
+def validate_review_receipt(receipt: Any) -> list[str]:
+    """Validate an independent ONE review receipt (fail-closed against self-review and stale SHA)."""
+    errors: list[str] = []
+    if not isinstance(receipt, dict) or receipt.get("schema") != REVIEW_RECEIPT_SCHEMA:
+        return ["invalid_review_receipt_schema"]
+    for field in (
+        "receipt_id", "repo", "preflight_digest",
+        "reviewer_principal", "reviewer_role", "reviewer_session_id",
+    ):
+        val = receipt.get(field)
+        if not isinstance(val, str) or not val.strip():
+            errors.append("missing_receipt_" + field)
+    pr_num = receipt.get("pr_number")
+    if not isinstance(pr_num, int) or isinstance(pr_num, bool) or pr_num <= 0:
+        errors.append("invalid_receipt_pr_number")
+    head_sha = receipt.get("head_sha")
+    if not isinstance(head_sha, str) or not SHA_RE.fullmatch(head_sha):
+        errors.append("invalid_receipt_head_sha")
+    if receipt.get("verdict") != "PASS":
+        errors.append("review_receipt_not_pass")
+    authors = receipt.get("author_principals")
+    if not isinstance(authors, list) or not authors or any(
+        not isinstance(a, str) or not a.strip() for a in authors
+    ):
+        errors.append("missing_receipt_author_principals")
+    else:
+        reviewer = str(receipt.get("reviewer_principal", "")).strip()
+        if reviewer and reviewer in {a.strip() for a in authors}:
+            errors.append("self_review_forbidden")
+    return errors
 
 
 def validate_manifest(payload: Any, changed_files: list[str]) -> list[str]:
@@ -67,6 +101,8 @@ def validate_manifest(payload: Any, changed_files: list[str]) -> list[str]:
             errors.append("invalid_implementation_phase")
         if payload.get("review_status") != "reviewed":
             errors.append("review_not_recorded")
+        if payload.get("review_mode") == "claw_one_receipt" or "review_receipt" in payload:
+            errors.extend(validate_review_receipt(payload.get("review_receipt")))
         if any("unknown" == str(x).strip().lower() for x in payload.get("authority_map", []) if isinstance(x,str)):
             errors.append("unresolved_authority")
     elif payload.get("ready_for_implementation") is not False:

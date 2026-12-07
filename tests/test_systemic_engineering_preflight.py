@@ -1,7 +1,13 @@
 """Systemic engineering admission guard: risk classification and negative cases."""
 import unittest
 
-from scripts.systemic_engineering_preflight import classify, validate_manifest, SCHEMA
+from scripts.systemic_engineering_preflight import (
+    classify,
+    validate_manifest,
+    validate_review_receipt,
+    SCHEMA,
+    REVIEW_RECEIPT_SCHEMA,
+)
 
 
 def example():
@@ -66,6 +72,35 @@ class PreflightTests(unittest.TestCase):
         data["authority_map"] = ["unknown"]
         self.assertIn("unresolved_authority",
                       validate_manifest(data, ["agentos_node/action_relay.py"]))
+
+    def test_claw_one_review_receipt_validation(self):
+        receipt = {
+            "schema": REVIEW_RECEIPT_SCHEMA,
+            "receipt_id": "rcpt-claw-2425-001",
+            "repo": "alston-personal/agentmanager",
+            "pr_number": 2425,
+            "head_sha": "4e03636735db0de67b1679a9f1e86d2cafa7895d",
+            "preflight_digest": "sha256:abcdef123456",
+            "author_principals": ["executor:antigravity-gemini"],
+            "reviewer_principal": "executor:claw-independent",
+            "reviewer_role": "sector.claw",
+            "reviewer_session_id": "sess-claw-001",
+            "verdict": "PASS",
+        }
+        data = example()
+        data["review_mode"] = "claw_one_receipt"
+        data["review_receipt"] = receipt
+        self.assertEqual(validate_manifest(data, ["agent_core/ir_relation_index.py"]), [])
+
+        # Negative: self-review must be rejected fail-closed
+        self_review = dict(receipt, reviewer_principal="executor:antigravity-gemini")
+        self.assertIn("self_review_forbidden", validate_review_receipt(self_review))
+
+        # Negative: non-PASS verdict or invalid SHA must be rejected
+        bad_verdict = dict(receipt, verdict="REQUEST_CHANGES", head_sha="shortsha")
+        errs = validate_review_receipt(bad_verdict)
+        self.assertIn("review_receipt_not_pass", errs)
+        self.assertIn("invalid_receipt_head_sha", errs)
 
 
 if __name__ == "__main__":

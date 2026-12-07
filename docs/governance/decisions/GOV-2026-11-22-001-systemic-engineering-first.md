@@ -45,8 +45,10 @@ system model, not automatic authorization for another local patch.
 ## Acceptance evidence
 
 1. PR-local change preflight record and scoped evidence references.
-2. Independent human architecture/security/reliability review on high-risk PR.
-3. CI negative tests for skipped inventories / forged reused plans.
+2. **Independent technical review & human authority separation (Amended per #2426):**
+   - **Routine high-risk core changes:** Independent technical design and implementation review is performed by an independent AI reviewer role (e.g., `sector.claw` / Claw) backed by a ONE-verifiable review receipt (`agentos.independent-review-receipt/v1`) binding `repo`, `pr_number`, full `head_sha`, `preflight_digest`, `author_principals`, `reviewer_principal`, `reviewer_role`, `reviewer_session_id`, `verdict`, and `evidence_refs`. Self-review (`reviewer_principal in author_principals`), stale SHA, replay, or self-declared JSON without a valid receipt are fail-closed rejected. A second human technical reviewer is no longer required for routine core changes.
+   - **Human final governance & privileged authority (preserved):** Protected-branch merge (`main`/`master`/`release/*`), production deployment, and fundamental authority, credential, or core-governance amendments still require explicit human authorization. AI technical review never substitutes for human protected-branch merge or governance amendment authority.
+3. CI negative tests for skipped inventories / forged reused plans / self-review receipts.
 4. For production changes, **separate** Oracle/ONE privileged mutation and
    version readback, concurrency/old-Executor negative tests, and tested rollback.
 5. An explicit open-issues ledger; no claims of total closure from passing CI.
