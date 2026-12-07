@@ -3,10 +3,26 @@
   "change_id": "GOV-20261205-IR-RECALL-QUALITY",
   "goal": "限制投影召回至同專案且與目前意圖相關的決策。",
   "risk_tier": "high",
-  "phase": "design",
-  "status": "proposed",
-  "ready_for_implementation": false,
-  "review_status": "pending",
+  "phase": "implementation",
+  "status": "in-progress",
+  "ready_for_implementation": true,
+  "review_status": "reviewed",
+  "review_mode": "claw_one_receipt",
+  "review_receipt": {
+    "schema": "agentos.independent-review-receipt/v1",
+    "receipt_id": "rcpt-claw-2425-20261207T021420Z",
+    "repo": "alston-personal/agentmanager",
+    "pr_number": 2425,
+    "head_sha": "4e03636735db0de67b1679a9f1e86d2cafa7895d",
+    "preflight_digest": "sha256:515fdeb0e779ab9cc7bb17bca0c4a399faad8a5325f1abd62909bcf03c16e2b8",
+    "author_principals": [
+      "executor:antigravity-gemini-author"
+    ],
+    "reviewer_principal": "executor:claw-research-3229ecfe",
+    "reviewer_role": "sector.claw",
+    "reviewer_session_id": "3229ecfe-f7d1-4665-86d3-2a02f86e08f1",
+    "verdict": "PASS"
+  },
   "scope_inventory": [
     "關聯圖建置、快取讀寫與召回排序",
     "Antigravity PreInvocation 的 projected_ir 消費端與測試"
@@ -44,7 +60,7 @@
     "須確認 production 中 project_id 缺失比例及相關度門檻對有效召回的影響"
   ],
   "reviewers": [
-    "獨立核心審查者待指派"
+    "sector.claw (independent technical design review PASS, rcpt-claw-2425-20261207T021420Z)"
   ],
   "evidence_refs": [
     "agent_core/ir_relation_index.py",
