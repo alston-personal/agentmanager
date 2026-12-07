@@ -1,3 +1,4 @@
+# agentos: standalone - 唯讀 Employee 名冊查詢 CLI
 """Read-only, fail-closed Employee roster for the authenticated operator surface.
 
 This projection is not an execution carrier and never treats an Employee record,
