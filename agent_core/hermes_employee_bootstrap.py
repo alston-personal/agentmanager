@@ -1,3 +1,4 @@
+# agentos: standalone - Hermes Employee 冪等引導 CLI
 """Idempotent, explicit Hermes Employee bootstrap into the existing Runtime.
 
 This module does not run the Supervisor, grant capabilities, or claim liveness.

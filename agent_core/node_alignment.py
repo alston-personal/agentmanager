@@ -1,3 +1,4 @@
+# agentos: standalone - 跨節點身心校準引擎 CLI
 from __future__ import annotations
 
 import json

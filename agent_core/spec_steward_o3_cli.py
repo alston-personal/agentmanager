@@ -1,3 +1,4 @@
+# agentos: standalone - Spec Steward O3 審計獨立 CLI
 from __future__ import annotations
 
 import argparse

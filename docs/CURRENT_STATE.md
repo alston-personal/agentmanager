@@ -1,3 +1,11 @@
+## 2026-12-07 — WBS-3 Phase 1: Mark 6 Standalone CLI/Daemon Modules in `agent_core`
+
+1. **Standalone Declaration Convergence (`agent_core/`)**:
+   - 為 6 個確認屬獨立 CLI／守護進程之模組補上 `# agentos: standalone` 標記：`core_supervisor_daemon.py`、`employee_roster.py`、`hermes_employee_bootstrap.py`、`node_alignment.py`、`spec_steward_o3_cli.py`、`spec_steward_presence_cli.py`。
+   - `scripts/wiring_guard.py --all` 全量未接線模組數由 `25` 降至 `19`（`wired=107`, `standalone=6`, `unwired=19`）。
+
+---
+
 ## 2026-12-07 — P2 Closure Guards: PR Merge Auto-Advance IR & Deploy Parity Guard
 
 1. **PR Merge Auto-Advance IR (`scripts/pr_merge_advance_ir.py`)**:

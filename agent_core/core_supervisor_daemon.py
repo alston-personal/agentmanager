@@ -1,3 +1,4 @@
+# agentos: standalone - 核心常駐守護進程入口（CLI/Daemon）
 from __future__ import annotations
 
 import argparse
