@@ -1,0 +1,55 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-2026-12-07-2426-CLAW-INDEPENDENT-REVIEW",
+  "goal": "Amend GOV-2026-11-22-001 per #2426 to separate independent Claw technical review (backed by ONE review receipt) from human final governance and protected-branch merge authority.",
+  "risk_tier": "high",
+  "phase": "design",
+  "status": "proposed",
+  "scope_inventory": [
+    "docs/governance/decisions/GOV-2026-11-22-001-systemic-engineering-first.md",
+    "scripts/systemic_engineering_preflight.py",
+    "tests/test_systemic_engineering_preflight.py",
+    "AGENTS.md"
+  ],
+  "existing_capabilities": [
+    "scripts/systemic_engineering_preflight.py",
+    "scripts/protected_branch_authority.py",
+    "scripts/documentation_reality_guard.py"
+  ],
+  "authority_map": [
+    "Human owner (alstonhuang) holds final governance amendment and protected-branch merge authority",
+    "sector.claw holds independent technical review responsibility without merge or deployment authority"
+  ],
+  "failure_modes": [
+    "Self-review via shared executor principal",
+    "Stale SHA or self-declared JSON bypassing independent review",
+    "Conflating AI technical review PASS with human protected-branch merge authorization"
+  ],
+  "implementation_plan": [
+    "Amend GOV-2026-11-22-001 acceptance evidence section to distinguish Claw technical review from human merge/governance authority",
+    "Add validate_review_receipt() in scripts/systemic_engineering_preflight.py with fail-closed self-review and SHA checks",
+    "Add positive and negative unit tests in tests/test_systemic_engineering_preflight.py",
+    "Sync AGENTS.md per Documentation Reality Rule"
+  ],
+  "verification_plan": [
+    "python3 -m unittest tests.test_systemic_engineering_preflight -v",
+    "python3 scripts/documentation_reality_guard.py --worktree",
+    "python3 scripts/systemic_engineering_preflight.py --base origin/main"
+  ],
+  "rollback_plan": [
+    "Revert this PR via protected-branch PR approval to restore prior GOV-2026-11-22-001 wording"
+  ],
+  "unknowns": [
+    "Cryptographic signature verification of ONE review receipts at runtime remains a follow-up after #470 wake-node OTA convergence"
+  ],
+  "reviewers": [
+    "alstonhuang (human governance amendment and protected-branch merge approver)"
+  ],
+  "evidence_refs": [
+    "https://github.com/alston-personal/agentmanager/issues/2426",
+    "https://github.com/alston-personal/agentmanager/issues/470",
+    "https://github.com/alston-personal/agentmanager/pull/2425"
+  ],
+  "ready_for_implementation": false,
+  "review_status": "pending"
+}
