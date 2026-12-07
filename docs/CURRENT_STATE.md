@@ -1,3 +1,14 @@
+## 2026-12-07 — P2 Closure Guards: PR Merge Auto-Advance IR & Deploy Parity Guard
+
+1. **PR Merge Auto-Advance IR (`scripts/pr_merge_advance_ir.py`)**:
+   - 串接既有 `scripts/advance_ir_cli.py`，於 PR 合併事件時自動產生新世代 `index_id` / `ir_id`、寫入合併決策與 `pr-merge-auto-advance` 證據並原子啟用，內建冪等防重入保護（`SKIPPED_ALREADY_RECORDED`）與 `--dry-run` 預覽模式，杜絕 PR 已合併但 Canonical IR 停滯的跨對話掉鏈。
+2. **Deploy Parity Drift Guard (`scripts/deploy_parity_guard.py`)**:
+   - 比對主幹目標 SHA（預設 `origin/main`）與 `$AGENT_DATA_ROOT/realm/nodes.json` 中線上節點回報之 `source_commit`，產出標準化 `agentos.deploy-parity-report/v1` 報告，偵測「有實作沒部署」之版本漂移與 `unknown` 節點並回傳非零退出碼。
+3. **Unit Tests (`tests/test_p2_closure_guards.py`)**:
+   - 覆蓋 PR 合併自動推進 IR（正常推進、冪等跳過、dry-run）與 Deploy Parity 對帳（全數對齊 PASS、SHA 漂移/unknown FAIL、離線節點排除）（5/5 PASS）。
+
+---
+
 ## 2026-12-04 — Upgrade `/join` Page: Separate Cloud AI / MCP Onboarding & Transparent Security Governance
 
 1. **Dual-Track `/join` Page (`agent_core/web_join/index.html`, `tests/test_web_join_onboarding.py`)**:
