@@ -3007,3 +3007,13 @@ Hardened `agent_core/ir_relation_index.py` (indexer `v2.0.0`) after independent 
 - **Scored, Deterministic Recall**: Uses query priority (`query_intent` → `pending_tasks[0]` → `active_goal`), concept + token relevance scoring with threshold `>= 1`, deterministic sorting, cross-generation deduplication, strict `max_recalled_decisions` (including `0`), and removes unrelated fallback injection.
 - **Verification**: Unit tested in `tests/test_ir_relation_index.py` (cross-project isolation, fail-closed identity, zero limit / no-match empty recall, cross-generation dedup & ranking, corrupt cache rebuild, and `antigravity_one_hook._build_projected_ir` integration).
 
+
+
+### 2026-12-07 — Realm Console MCP Bearer Token Management (`/my-one`)
+
+Added Realm Owner self-service issuance, listing, revocation, and verification for cloud AI / MCP Bearer Tokens (`https://agentos.milkcat.org/mcp`):
+
+- **Token Store (`agent_core/client_auth.py`)**: Extended `ClientTokenStore` with `DEFAULT_MCP_PERMISSIONS` (`mcp.connect`, `project.read`, `task.read`), `list_tokens(subject=...)` (metadata-only, never exposes plaintext), and `revoke_by_id(token_id, subject=...)` (subject-isolated revocation).
+- **Control Plane APIs (`agent_core/distributed_gateway.py`)**: Added `GET/POST /v1/account/virtual-one/mcp-tokens`, `POST /v1/account/virtual-one/mcp-tokens/revoke` (OAuth Realm Owner session + same-origin CSRF check), and `GET /v1/auth/mcp-verify` (Bearer verification requiring `mcp.connect`).
+- **Console UI (`agent_core/companion_web.py`)**: Added the MCP Bearer Token management section to `MY_ONE_HTML` (`/my-one`) with one-time plaintext reveal/copy and per-token revocation.
+- **Verification**: Unit tested in `tests/test_console_mcp_tokens.py` (subject isolation, CSRF origin check, issuance/listing/revocation lifecycle, `/v1/auth/mcp-verify` enforcement, and Console HTML controls).

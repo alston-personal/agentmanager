@@ -18,7 +18,7 @@ from runtime_core.remote_runtime import RemoteRuntimeResult
 from .active_continuation import activate_continuation, resolve_active_continuation
 from .canonical_context import CanonicalContextStore
 from .canonical_ir_handoff import advance_canonical_ir
-from .client_auth import ClientPrincipal, ClientTokenStore
+from .client_auth import ClientPrincipal, ClientTokenStore, DEFAULT_MCP_PERMISSIONS
 from .context_compiler import compile_execution_context
 from .distributed_control_plane import DistributedControlPlane
 from .project_state import read_project_state
@@ -568,6 +568,41 @@ class DistributedGatewayHandler(BaseHTTPRequestHandler):
             )
             self._json(code, result)
             return
+        if path == "/v1/auth/mcp-verify":
+            principal = self._principal()
+            if principal is None or not principal.allows_permission("mcp.connect"):
+                self._json(401, {"ok": False, "error": "unauthorized"})
+                return
+            self._json(
+                200,
+                {
+                    "ok": True,
+                    "subject": principal.subject,
+                    "label": principal.label,
+                    "expiresAt": principal.expires_at,
+                },
+            )
+            return
+        if path == "/v1/account/virtual-one/mcp-tokens":
+            code, result = account_virtual_one(
+                host=self.headers.get("Host", ""), cookie=self.headers.get("Cookie")
+            )
+            if code != 200:
+                self._json(code, {"ok": False, "error": result.get("error", "realm_membership_required")})
+                return
+            realm_id = str(result.get("realm_id") or "").strip()
+            subject = f"realm:{realm_id}:mcp"
+            tokens = self.server.client_tokens.list_tokens(subject=subject)
+            self._json(
+                200,
+                {
+                    "ok": True,
+                    "realm_id": realm_id,
+                    "mcp_endpoint": "https://agentos.milkcat.org/mcp",
+                    "tokens": tokens,
+                },
+            )
+            return
         if path == "/v1/account/virtual-one/nodes":
             code, payload = owner_node_map(
                 host=self.headers.get("Host", ""), cookie=self.headers.get("Cookie")
@@ -675,6 +710,71 @@ class DistributedGatewayHandler(BaseHTTPRequestHandler):
                     token=token, body=body,
                 )
                 self._json(code, result)
+                return
+            if path == "/v1/account/virtual-one/mcp-tokens":
+                origin = str(self.headers.get("Origin") or "").strip()
+                if origin and origin != "https://agentos.milkcat.org":
+                    self._json(403, {"ok": False, "error": "invalid_origin"})
+                    return
+                code, result = account_virtual_one(
+                    host=self.headers.get("Host", ""), cookie=self.headers.get("Cookie")
+                )
+                if code != 200:
+                    self._json(code, {"ok": False, "error": result.get("error", "realm_membership_required")})
+                    return
+                realm_id = str(result.get("realm_id") or "").strip()
+                label = str(body.get("label") or "").strip()
+                raw_ttl = body.get("ttl_days", 90)
+                try:
+                    ttl_days = int(raw_ttl)
+                except (TypeError, ValueError):
+                    self._json(400, {"ok": False, "error": "invalid_ttl_days"})
+                    return
+                if not label:
+                    self._json(400, {"ok": False, "error": "label_required"})
+                    return
+                try:
+                    issued = self.server.client_tokens.issue(
+                        f"realm:{realm_id}:mcp",
+                        label=label,
+                        permissions=DEFAULT_MCP_PERMISSIONS,
+                        projects=("*",),
+                        capabilities=("*",),
+                        ttl_days=ttl_days,
+                    )
+                except ValueError as exc:
+                    self._json(400, {"ok": False, "error": str(exc)})
+                    return
+                self._json(
+                    201,
+                    {
+                        "ok": True,
+                        "realm_id": realm_id,
+                        "mcp_endpoint": "https://agentos.milkcat.org/mcp",
+                        **issued,
+                    },
+                )
+                return
+            if path == "/v1/account/virtual-one/mcp-tokens/revoke":
+                origin = str(self.headers.get("Origin") or "").strip()
+                if origin and origin != "https://agentos.milkcat.org":
+                    self._json(403, {"ok": False, "error": "invalid_origin"})
+                    return
+                code, result = account_virtual_one(
+                    host=self.headers.get("Host", ""), cookie=self.headers.get("Cookie")
+                )
+                if code != 200:
+                    self._json(code, {"ok": False, "error": result.get("error", "realm_membership_required")})
+                    return
+                realm_id = str(result.get("realm_id") or "").strip()
+                token_id = str(body.get("token_id") or body.get("tokenId") or "").strip()
+                revoked = self.server.client_tokens.revoke_by_id(
+                    token_id, subject=f"realm:{realm_id}:mcp"
+                )
+                if not revoked:
+                    self._json(404, {"ok": False, "error": "token_not_found"})
+                    return
+                self._json(200, {"ok": True, "revoked": True, "tokenId": token_id})
                 return
             if path == "/v1/account/virtual-one/join/approve":
                 code, result = owner_approve_code(
