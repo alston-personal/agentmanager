@@ -1,0 +1,27 @@
+name: AgentOS Wiring Guard (WBS-1)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'agent_core/**'
+      - 'scripts/wiring_guard.py'
+      - 'tests/test_wiring_guard.py'
+      - '.github/workflows/wiring-guard.yml'
+  workflow_dispatch:
+
+jobs:
+  wiring-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Run wiring guard unit tests
+        run: python -m unittest tests.test_wiring_guard -v
+      - name: Enforce wiring for newly added agent_core modules
+        run: python scripts/wiring_guard.py --base origin/main
