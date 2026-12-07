@@ -2966,3 +2966,14 @@ Closed the gap where remote edge nodes (Windows `vopc5750`, Linux, macOS) ran th
 - **`agentos-client atlas-hook` (`agentos_node/client_cli.py`)**: Lightweight PreInvocation hook command that reuses the enrolled Thin Client's Realm URL and bearer token to fetch `/v1/atlas/avatar` and emit `systemMessage` JSON (fail-open `{}` when offline).
 - **Automatic Hook Provisioning (`agentos_node/onboarding.py` & `client_cli.py`)**: `provision_host_surfaces()` now provisions **Antigravity** (`~/.gemini/GEMINI.md` + `~/.gemini/config/hooks.json` with cross-platform `sys.path.insert` `atlas-hook`, preserving Oracle-local `agentos_node.antigravity_one_hook`), **Codex** (`~/.codex/AGENTS.md`), and **Claude Code** (`~/.claude/CLAUDE.md`) with live Atlas Avatar blocks, running automatically on `agentos-client run` startup so Thin Client OTA restarts converge all nodes and clients without manual setup.
 - **Verification**: Unit tested in `tests/test_thin_client_atlas_hook.py`.
+
+
+### 2026-12-07 — IR Relation Index Recall Quality & Project Isolation
+
+Hardened `agent_core/ir_relation_index.py` (indexer `v2.0.0`) after independent Claw technical design review (`PR #2425`, `rcpt-claw-2425-20261207T021420Z`) to eliminate cross-project decision pollution in `projected_ir`:
+
+- **Strict Project Isolation (Fail-Closed)**: `project_canonical_ir()` filters candidate decisions strictly by `metadata.project_id == project_id` and fails closed (returning skeleton with `recalled_relevant_decisions: []`) when `project_id` is missing or conflicts with `expected_project_id`.
+- **Collision-Free Generational IDs & Atomic Cache**: Decision nodes are keyed by `project_id + ir_id + normalized_text_sha256`, caches validate `indexer_version` and `source_fingerprint` with atomic `os.replace` writes and corrupt-cache rebuild fallback.
+- **Scored, Deterministic Recall**: Uses query priority (`query_intent` → `pending_tasks[0]` → `active_goal`), concept + token relevance scoring with threshold `>= 1`, deterministic sorting, cross-generation deduplication, strict `max_recalled_decisions` (including `0`), and removes unrelated fallback injection.
+- **Verification**: Unit tested in `tests/test_ir_relation_index.py` (cross-project isolation, fail-closed identity, zero limit / no-match empty recall, cross-generation dedup & ranking, corrupt cache rebuild, and `antigravity_one_hook._build_projected_ir` integration).
+
