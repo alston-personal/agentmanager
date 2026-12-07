@@ -1,3 +1,14 @@
+## 2026-12-07 — WBS-1 Wiring Guard CI Gate (`scripts/wiring_guard.py`)
+
+1. **Runtime Wiring Guard (`scripts/wiring_guard.py`, `.github/workflows/wiring-guard.yml`)**:
+   - 實作 WBS-1 接線守衛，防止 `agent_core/` 新增模組淪為「已合併未接線（Merged-but-Unwired）」孤島。
+   - CI 門禁（`--base origin/main`）強制檢查相對於 `main` 新增之 `agent_core/*.py` 模組：必須在非測試 Runtime 目錄（`agent_core/`, `agentos_node/`, `scripts/`, `capabilities/`, `mcp_servers/`, `dashboard/`）具備外部引用，或於檔案前 30 行明確宣告 `# agentos: standalone` / `# agentos: wiring-exempt`，否則 Fail-Closed 阻斷。
+   - 提供 `--all` 全量盤點模式（當前基線：132 模組中 107 個已接線、25 個歷史未接線模組待 WBS-3 分類收斂）。
+2. **Unit Tests (`tests/test_wiring_guard.py`)**:
+   - 覆蓋已接線 PASS、僅測試檔引用仍 FAIL、以及 `# agentos: standalone` 豁免 PASS（3/3 PASS）。
+
+---
+
 ## 2026-12-04 — Upgrade `/join` Page: Separate Cloud AI / MCP Onboarding & Transparent Security Governance
 
 1. **Dual-Track `/join` Page (`agent_core/web_join/index.html`, `tests/test_web_join_onboarding.py`)**:
