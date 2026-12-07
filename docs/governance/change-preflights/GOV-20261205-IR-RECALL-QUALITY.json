@@ -1,0 +1,55 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-20261205-IR-RECALL-QUALITY",
+  "goal": "限制投影召回至同專案且與目前意圖相關的決策。",
+  "risk_tier": "high",
+  "phase": "design",
+  "status": "proposed",
+  "ready_for_implementation": false,
+  "review_status": "pending",
+  "scope_inventory": [
+    "關聯圖建置、快取讀寫與召回排序",
+    "Antigravity PreInvocation 的 projected_ir 消費端與測試"
+  ],
+  "existing_capabilities": [
+    "沿用 project_canonical_ir、關聯圖與既有投影契約"
+  ],
+  "authority_map": [
+    "ONE Canonical IR 保有接續權威，投影只提供輔助內容",
+    "核心變更須經獨立審查，受保護分支由人類另行授權"
+  ],
+  "failure_modes": [
+    "跨專案召回混入 Mio 決策",
+    "多個世代共用決策 ID 而串錯摘要",
+    "無關兜底、無序截斷與結果超限",
+    "舊快取保留錯誤關聯"
+  ],
+  "implementation_plan": [
+    "以 ONE 解析的專案 ID 限制投影候選，與 Canonical IR 身分缺失或不一致時只回傳骨架。圖譜可保留跨專案關聯供其他明確使用者使用。",
+    "索引識別以專案 ID、IR ID 與正規化決策文字摘要組成。略過無可靠身分的歷史資料，同世代重複文字合併，跨世代重複文字在召回輸出去重。",
+    "以明確查詢作為比對文字，無明確查詢時使用首項待辦或目標。初始評分採命中的共同關鍵詞數，至少命中一個共同詞才納入，以分數降冪及決策識別排序，去重後套用上限。上限為零或無匹配時回傳空清單。",
+    "以索引版本與來源世代指紋驗證快取，以單一寫入者協調重建，驗證完整內容後原子替換。讀取損毀、重建失敗或來源變動時保留骨架並停用召回。",
+    "保持 Canonical IR 與 Hook envelope 契約，實作時同步權威文件。正式部署以 runtime node 回執驗收，合併後按規則回寫 ONE。"
+  ],
+  "verification_plan": [
+    "用 Core 與 Mio 共用概念的樣本驗證跨專案隔離",
+    "以標註樣本記錄相關決策的 Recall@K 與首筆相關結果排名，與現況比較。跨專案污染須為零，無匹配須為空。",
+    "驗證身分缺失與衝突、跨世代及重複資料、穩定排序、零上限、來源世代更新、舊快取、損毀與並行重建。",
+    "執行 Hook 整合測試，涵蓋快取失效時保留骨架與未改寫 Canonical IR。部署後以節點回執另行驗收。"
+  ],
+  "rollback_plan": [
+    "回退時先停用投影召回並保留骨架與 Canonical IR。只有通過同專案隔離驗收的版本才恢復召回。"
+  ],
+  "unknowns": [
+    "須確認 production 中 project_id 缺失比例及相關度門檻對有效召回的影響"
+  ],
+  "reviewers": [
+    "獨立核心審查者待指派"
+  ],
+  "evidence_refs": [
+    "agent_core/ir_relation_index.py",
+    "agentos_node/antigravity_one_hook.py",
+    "tests/test_ir_relation_index.py",
+    "PR #2425 的 ChatGPT Web 技術預審要求修改，正式獨立審查仍待完成。"
+  ]
+}
