@@ -26,7 +26,10 @@ AGENT_DATA_ROOT = Path(os.environ.get("AGENT_DATA_ROOT") or "/home/ubuntu/agent-
 DEFAULT_MORNING_READING = AGENT_DATA_ROOT / "personas/sunlake-milkcat/morning_reading.json"
 DEFAULT_OUTPUT_DIR = AGENT_DATA_ROOT / "personas/sunlake-milkcat/drafts"
 
-# Approved reusable asset catalog (all paths relative to PROJECT_ROOT)
+# Minimum file size (100 KB) to physically reject tiny PIL/geometric placeholder images
+MIN_REAL_IMAGE_BYTES = 100_000
+
+# Approved high-resolution photo catalog (all paths relative to PROJECT_ROOT, verified >= 500 KB)
 APPROVED_IMAGE_CATALOG: list[dict[str, Any]] = [
     {
         "keywords": ("貓", "貓咪", "毛孩", "動物"),
@@ -39,51 +42,42 @@ APPROVED_IMAGE_CATALOG: list[dict[str, Any]] = [
         "image_alt_text": "樹梢與林間小徑上的松鼠：安靜觀察自然細節的瞬間。",
     },
     {
-        "keywords": ("爬山", "步道", "健行", "山林", "健走"),
-        "image_path": "personas/mio/approved/assets/mio-hike-20260920.jpg",
-        "image_alt_text": "戶外山林步道的健行視角：自然日光與開闊風景。",
-    },
-    {
-        "keywords": ("公園", "散步", "傍晚", "城市", "街頭", "黃昏"),
-        "image_path": "personas/mio/approved/assets/mio-evening-park-20260920.png",
-        "image_alt_text": "傍晚公園散步情境：柔和光影下的城市慢走時刻。",
-    },
-    {
-        "keywords": ("美食", "餐", "吃", "料理", "早午餐", "點心"),
+        "keywords": ("美食", "餐", "吃", "料理", "早午餐", "點心", "咖啡", "小店"),
         "image_path": "personas/mio/approved/assets/mio-after-hike-meal-20260920.jpg",
         "image_alt_text": "日常散步後的餐桌餐點：溫暖光線下的生活紀錄。",
     },
     {
-        "keywords": ("海邊", "海", "旅行", "出遊", "花蓮", "海岸"),
-        "image_path": "personas/mio/approved/assets/mio-seaside-fantasy-20260926-baseline.jpg",
-        "image_alt_text": "海邊微風與開闊天色：澪在海岸邊感受慢步調旅行氛圍。",
-    },
-    {
-        "keywords": ("咖啡", "書店", "閱讀", "創作", "日記", "窗邊", "晨讀"),
-        "image_path": "personas/mio/approved/assets/mio-friday-window-20260925.jpg",
-        "image_alt_text": "窗邊日光下的室內創作情境：澪坐在木桌旁望向窗外，桌上有白色陶杯與空白筆記本。",
+        "keywords": ("爬山", "步道", "健行", "山林", "健走", "散步", "旅行", "花蓮", "書店", "城市"),
+        "image_path": "personas/mio/approved/assets/mio-hike-20260920.jpg",
+        "image_alt_text": "戶外山林步道的健行視角：自然日光與開闊風景。",
     },
 ]
 
 DEFAULT_IMAGE_ASSET = APPROVED_IMAGE_CATALOG[-1]
 
 
+def _is_real_highres_image(path: Path) -> bool:
+    return path.is_file() and path.stat().st_size >= MIN_REAL_IMAGE_BYTES
+
+
 def select_approved_image(text_blob: str, project_root: Path = PROJECT_ROOT) -> dict[str, str]:
-    """Selects the best matching approved image asset that exists on disk."""
+    """Selects the best matching approved high-res image asset that exists on disk."""
     lowered = text_blob.lower()
     for entry in APPROVED_IMAGE_CATALOG:
         if any(kw in lowered for kw in entry["keywords"]):
-            if (project_root / entry["image_path"]).is_file():
+            if _is_real_highres_image(project_root / entry["image_path"]):
                 return {
                     "image_path": entry["image_path"],
                     "image_alt_text": entry["image_alt_text"],
                 }
-    if (project_root / DEFAULT_IMAGE_ASSET["image_path"]).is_file():
+    if _is_real_highres_image(project_root / DEFAULT_IMAGE_ASSET["image_path"]):
         return {
             "image_path": DEFAULT_IMAGE_ASSET["image_path"],
             "image_alt_text": DEFAULT_IMAGE_ASSET["image_alt_text"],
         }
-    raise FileNotFoundError("No approved Mio image asset found under personas/mio/approved/assets/")
+    raise FileNotFoundError(
+        f"No real high-res Mio image asset (>= {MIN_REAL_IMAGE_BYTES} bytes) found under personas/mio/approved/assets/"
+    )
 
 
 def _clean_headline(raw: str) -> str:

@@ -49,12 +49,12 @@ class TestMioMorningIntelImageDraft(unittest.TestCase):
             self.assertIn("花蓮獨立書店", items[0]["title"])
 
     def test_select_approved_image_matches_keywords_and_exists(self) -> None:
-        asset = select_approved_image("今天去公園散步看夕陽")
-        self.assertEqual(asset["image_path"], "personas/mio/approved/assets/mio-evening-park-20260920.png")
+        asset = select_approved_image("今天去咖啡小店吃早午餐")
+        self.assertEqual(asset["image_path"], "personas/mio/approved/assets/mio-after-hike-meal-20260920.jpg")
         self.assertTrue(asset["image_alt_text"])
 
         fallback = select_approved_image("完全沒有對應關鍵字的測試文字")
-        self.assertEqual(fallback["image_path"], "personas/mio/approved/assets/mio-friday-window-20260925.jpg")
+        self.assertEqual(fallback["image_path"], "personas/mio/approved/assets/mio-hike-20260920.jpg")
 
     def test_generate_morning_image_draft_creates_paired_txt_and_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
