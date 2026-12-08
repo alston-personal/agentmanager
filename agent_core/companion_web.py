@@ -1045,6 +1045,25 @@ small{color:#9eafc5}
 <p id="join-status" role="status"></p>
 <h3>待處理 Node 申請</h3><div id="pending-joins"></div>
 </section>
+<section id="mcp-tokens-section" hidden>
+<h2>雲端 AI / MCP Bearer Token</h2>
+<p>簽發給雲端 AI 助理（例如 Claude、ChatGPT 等）連線 <code>https://agentos.milkcat.org/mcp</code> 使用的專屬 Bearer Token。明文僅在簽發當下顯示一次，並可隨時撤銷。</p>
+<div>
+<label for="mcp-token-label">Token 標籤</label>
+<input id="mcp-token-label" placeholder="例如 claude-cloud" maxlength="128" autocomplete="off">
+<label for="mcp-token-ttl">有效天數</label>
+<input id="mcp-token-ttl" type="number" min="1" max="365" value="90" style="width:90px;min-width:80px">
+<button type="button" id="issue-mcp-token">簽發 Bearer Token</button>
+</div>
+<p id="mcp-token-status" role="status"></p>
+<article id="mcp-token-once" hidden>
+<strong>請立即複製以下 Bearer Token（離開或重新整理後將不再顯示）：</strong>
+<p><code id="mcp-token-value" style="word-break:break-all"></code></p>
+<button type="button" id="copy-mcp-token">複製 Token</button>
+</article>
+<h3>已簽發 Token</h3>
+<div id="mcp-token-list"></div>
+</section>
 <script>
 async function refreshNodeMap(){
  const res=await fetch('/v1/account/virtual-one/nodes',{credentials:'same-origin',cache:'no-store'});
@@ -1088,6 +1107,76 @@ document.getElementById('approve-node').onclick=async()=>{
  }catch(e){msg.textContent=e.message||'無法完成核准';}
  finally{btn.disabled=false;}
 };
+async function refreshMcpTokens(){
+ const list=document.getElementById('mcp-token-list');
+ const res=await fetch('/v1/account/virtual-one/mcp-tokens',{credentials:'same-origin',cache:'no-store'});
+ if(!res.ok)throw Error('無法讀取 MCP Token 清單');
+ const data=await res.json();
+ list.replaceChildren();
+ if(!data.tokens||!data.tokens.length){
+  const p=document.createElement('p');p.textContent='目前尚未簽發任何 MCP Bearer Token。';list.append(p);return;
+ }
+ for(const item of data.tokens){
+  const card=document.createElement('article');
+  const title=document.createElement('strong');
+  title.textContent=(item.label||'未命名')+' ('+item.tokenId+')';
+  const meta=document.createElement('p');
+  const state=item.revokedAt?'已撤銷':(item.active?'有效':'已過期');
+  meta.textContent='狀態：'+state+' · 到期：'+item.expiresAt+' · 最後使用：'+(item.lastUsedAt||'尚未使用');
+  card.append(title,meta);
+  if(item.active){
+   const revokeBtn=document.createElement('button');
+   revokeBtn.type='button';revokeBtn.textContent='撤銷 Token';
+   revokeBtn.onclick=async()=>{
+    revokeBtn.disabled=true;
+    const msg=document.getElementById('mcp-token-status');
+    try{
+     const r=await fetch('/v1/account/virtual-one/mcp-tokens/revoke',{
+      method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({token_id:item.tokenId})
+     });
+     const d=await r.json();
+     if(!r.ok)throw Error(d.error||'撤銷失敗');
+     msg.textContent='已撤銷 Token '+item.tokenId+'。';
+     await refreshMcpTokens();
+    }catch(e){msg.textContent=e.message||'無法撤銷 Token';revokeBtn.disabled=false;}
+   };
+   card.append(revokeBtn);
+  }
+  list.append(card);
+ }
+}
+document.getElementById('issue-mcp-token').onclick=async()=>{
+ const labelInput=document.getElementById('mcp-token-label');
+ const ttlInput=document.getElementById('mcp-token-ttl');
+ const msg=document.getElementById('mcp-token-status');
+ const onceBox=document.getElementById('mcp-token-once');
+ const label=labelInput.value.trim();
+ const ttl=parseInt(ttlInput.value,10)||90;
+ if(!label){msg.textContent='請輸入 Token 標籤（例如 claude-cloud）。';return;}
+ const btn=document.getElementById('issue-mcp-token');btn.disabled=true;
+ try{
+  const res=await fetch('/v1/account/virtual-one/mcp-tokens',{
+   method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({label,ttl_days:ttl})
+  });
+  const data=await res.json();
+  if(!res.ok)throw Error(data.error||'簽發失敗');
+  document.getElementById('mcp-token-value').textContent=data.token;
+  onceBox.hidden=false;
+  msg.textContent='已簽發 Token '+data.tokenId+'（到期：'+data.expiresAt+'）。';
+  labelInput.value='';
+  await refreshMcpTokens();
+ }catch(e){msg.textContent=e.message||'無法簽發 Token';}
+ finally{btn.disabled=false;}
+};
+document.getElementById('copy-mcp-token').onclick=async()=>{
+ const val=document.getElementById('mcp-token-value').textContent||'';
+ const msg=document.getElementById('mcp-token-status');
+ if(!val)return;
+ try{await navigator.clipboard.writeText(val);msg.textContent='已複製 Bearer Token 到剪貼簿。';}
+ catch(_){msg.textContent='瀏覽器阻擋自動複製，請手動選取上方 Token 複製。';}
+};
 (async()=>{
 const status=document.getElementById('status');
 try{
@@ -1103,7 +1192,9 @@ status.textContent='已完成獨立 Realm 資料初始化及帳號擁有者綁�
 document.getElementById('join-target').textContent=data.realm_id;
 document.getElementById('join-endpoint').textContent=location.origin+'/v1/realms/'+data.realm_id+'/join/request';
 document.getElementById('node-management').hidden=false;
+document.getElementById('mcp-tokens-section').hidden=false;
 try{await refreshNodeMap();}catch(e){document.getElementById('map-status').textContent=e.message;}
+try{await refreshMcpTokens();}catch(e){document.getElementById('mcp-token-status').textContent=e.message;}
 }catch(e){status.textContent=e.message;}
 })();
 </script></main></body></html>

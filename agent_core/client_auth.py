@@ -20,6 +20,7 @@ from .distributed_control_plane import DistributedControlPlane
 
 
 DEFAULT_IDE_PERMISSIONS = ("project.read", "task.read", "task.submit")
+DEFAULT_MCP_PERMISSIONS = ("mcp.connect", "project.read", "task.read")
 GITHUB_API_USER_URL = "https://api.github.com/user"
 GITHUB_AUTH_USER_AGENT = "AgentOS-Control-Plane/0.3"
 CLIENT_TOKEN_PREFIX = "agc_"
@@ -130,6 +131,7 @@ class ClientTokenStore:
         token = CLIENT_TOKEN_PREFIX + secrets.token_urlsafe(36)
         created = _now()
         expires = created + timedelta(days=ttl_days)
+        token_hash = _token_hash(token)
         with self.store._connect() as connection:
             connection.execute(
                 """
@@ -140,7 +142,7 @@ class ClientTokenStore:
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)
                 """,
                 (
-                    _token_hash(token),
+                    token_hash,
                     subject,
                     label,
                     json.dumps(normalized_permissions),
@@ -151,12 +153,14 @@ class ClientTokenStore:
                 ),
             )
         return {
+            "tokenId": token_hash[:16],
             "token": token,
             "subject": subject,
             "label": label,
             "permissions": list(normalized_permissions),
             "projects": list(normalized_projects),
             "capabilities": list(normalized_capabilities),
+            "createdAt": _timestamp(created),
             "expiresAt": _timestamp(expires),
         }
 
@@ -195,6 +199,57 @@ class ClientTokenStore:
                 "UPDATE client_tokens SET revoked_at=? WHERE token_hash=? AND revoked_at IS NULL",
                 (_timestamp(_now()), _token_hash(token)),
             )
+            return cursor.rowcount == 1
+
+    def list_tokens(self, *, subject: str | None = None) -> list[dict[str, Any]]:
+        now = _now()
+        with self.store._connect() as connection:
+            if subject is not None:
+                rows = connection.execute(
+                    "SELECT * FROM client_tokens WHERE subject=? ORDER BY created_at DESC",
+                    (str(subject).strip(),),
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    "SELECT * FROM client_tokens ORDER BY created_at DESC",
+                ).fetchall()
+        items: list[dict[str, Any]] = []
+        for row in rows:
+            revoked_at = row["revoked_at"]
+            expires_at = row["expires_at"]
+            active = (revoked_at is None) and (_parse_timestamp(expires_at) > now)
+            items.append(
+                {
+                    "tokenId": str(row["token_hash"])[:16],
+                    "subject": row["subject"],
+                    "label": row["label"],
+                    "permissions": list(json.loads(row["permissions_json"])),
+                    "projects": list(json.loads(row["projects_json"])),
+                    "capabilities": list(json.loads(row["capabilities_json"])),
+                    "createdAt": row["created_at"],
+                    "expiresAt": expires_at,
+                    "lastUsedAt": row["last_used_at"],
+                    "revokedAt": revoked_at,
+                    "active": active,
+                }
+            )
+        return items
+
+    def revoke_by_id(self, token_id: str, *, subject: str | None = None) -> bool:
+        prefix = str(token_id or "").strip().lower()
+        if len(prefix) != 16 or any(ch not in "0123456789abcdef" for ch in prefix):
+            return False
+        with self.store._connect() as connection:
+            if subject is not None:
+                cursor = connection.execute(
+                    "UPDATE client_tokens SET revoked_at=? WHERE substr(token_hash, 1, 16)=? AND subject=? AND revoked_at IS NULL",
+                    (_timestamp(_now()), prefix, str(subject).strip()),
+                )
+            else:
+                cursor = connection.execute(
+                    "UPDATE client_tokens SET revoked_at=? WHERE substr(token_hash, 1, 16)=? AND revoked_at IS NULL",
+                    (_timestamp(_now()), prefix),
+                )
             return cursor.rowcount == 1
 
 
