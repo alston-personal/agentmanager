@@ -151,6 +151,25 @@ class TestMioMorningIntelImageDraft(unittest.TestCase):
             self.assertIn("thin metal glasses", bundle["generation_prompt"])
             self.assertIn("Reference-conditioned", bundle["generation_prompt"])
 
+    def test_gemini_web_image_gen_instruction_and_missing_ref_fail_closed(self) -> None:
+        from scripts.mio_gemini_web_image_gen import (
+            build_reference_conditioned_instruction,
+            generate_image_via_gemini_web,
+        )
+
+        inst = build_reference_conditioned_instruction("Cozy winter bookstore scene.")
+        self.assertIn("attached reference portrait", inst)
+        self.assertIn("right eye", inst)
+        self.assertIn("Cozy winter bookstore scene.", inst)
+
+        res = generate_image_via_gemini_web(
+            prompt="test",
+            reference_image=Path("/nonexistent/ref.jpg"),
+            output_path=Path("/tmp/out.png"),
+        )
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["error_code"], "REFERENCE_IMAGE_MISSING")
+
 
 if __name__ == "__main__":
     unittest.main()
