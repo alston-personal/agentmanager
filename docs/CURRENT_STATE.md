@@ -84,6 +84,18 @@
 
 ---
 
+## 2026-12-08 — Mio 外部晨讀情報匯入與帶圖貼文草稿管線
+
+1. **外部情報爬蟲接入晨讀 RSS (`scripts/threads_intel_crawler.py`)**：
+   - 新增 `discover_morning_reading_candidates()`，將每日更新之 `morning_reading.json` 外部新聞來源與澪的反思統整去重匯入 `intel_candidates.json`（`source: "morning_reading_rss"`, `post_inspiration: true`, `reply_allowed: false`），消除原 DuckDuckGo HTML 搜尋長期回傳 0 筆造成的外部情報空轉。
+   - 改以 `AGENT_DATA_ROOT` 環境變數定位資料層路徑，符合跨平台規範。
+2. **晨讀轉帶圖貼文草稿生成器 (`scripts/mio_morning_image_draft_user.py`)**：
+   - 讀取 `morning_reading.json` 並依主題關鍵字匹配 `personas/mio/approved/assets/` 既有核准素材庫（零額外 API 費用），於資料層 `$AGENT_DATA_ROOT/personas/sunlake-milkcat/drafts/` 產出與 `scripts/publish_galaxy_threads_day1_user.sh` 相容之成對 `.txt` + `.json`（含 `image_path` 與 `image_alt_text`）帶圖草稿，未經授權不自動發布。
+3. **單元測試與實機驗證 (`tests/test_mio_morning_intel_image_draft.py`)**：
+   - 驗證晨讀外部情報匯入、關鍵字圖片素材匹配與成對帶圖草稿產出。
+
+---
+
 ## 2026-11-30 — Productive Reality Invariant & PreInvocation Atlas Attention Hydration
 
 1. **Productive Reality Invariant & Stagnation Breaker (`agent_core/base_pdca.py`)**:

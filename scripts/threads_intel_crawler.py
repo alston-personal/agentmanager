@@ -8,6 +8,7 @@ for autonomous evaluation and potential outbound engagement.
 
 from __future__ import annotations
 
+import hashlib
 import html as html_lib
 import json
 import os
@@ -32,10 +33,12 @@ from scripts.mio_intel_hub import (
     now_iso,
 )
 
-BASE_DATA_DIR = Path("/home/ubuntu/agent-data/personas/sunlake-milkcat")
+AGENT_DATA_ROOT = Path(os.environ.get("AGENT_DATA_ROOT") or "/home/ubuntu/agent-data")
+BASE_DATA_DIR = AGENT_DATA_ROOT / "personas/sunlake-milkcat"
 IR_FILE = BASE_DATA_DIR / "ir/current_ir.json"
 CORE_FILE = BASE_DATA_DIR / "character_core.json"
-PENDING_QUEUE = Path("/home/ubuntu/agent-data/runtime/social/persona/sunlake-milkcat/pending.json")
+MORNING_READING_FILE = BASE_DATA_DIR / "morning_reading.json"
+PENDING_QUEUE = AGENT_DATA_ROOT / "runtime/social/persona/sunlake-milkcat/pending.json"
 
 
 def get_mio_interests() -> list[str]:
@@ -125,6 +128,59 @@ def discover_threads_candidates(topic: str, max_results: int = 3) -> list[dict[s
     return candidates
 
 
+def discover_morning_reading_candidates(
+    morning_reading_path: Path | None = None,
+    max_results: int = 3,
+) -> list[dict[str, Any]]:
+    """Ingests fresh external news items from Mio's daily morning_reading.json."""
+    target = morning_reading_path or MORNING_READING_FILE
+    if not target.is_file():
+        return []
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except Exception as e:
+        sys.stderr.write(f"[threads_intel_crawler] Failed reading {target}: {e}\n")
+        return []
+
+    raw_sources = data.get("raw_sources") or []
+    synthesized = data.get("synthesized") if isinstance(data.get("synthesized"), dict) else {}
+    reflection = str(synthesized.get("persona_reflection") or synthesized.get("one_sentence_takeaway") or "").strip()
+    generated_at = str(data.get("generated_at") or "").strip()
+
+    results: list[dict[str, Any]] = []
+    for item in raw_sources:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        link = str(item.get("link") or item.get("url") or "").strip()
+        if not title or not link:
+            continue
+        digest = hashlib.sha256(f"{link}|{title}".encode("utf-8")).hexdigest()[:16]
+        cid = f"mr-{digest}"
+        results.append({
+            "id": cid,
+            "id_provenance": "morning_reading_rss",
+            "reply_allowed": False,
+            "post_inspiration": True,
+            "shortcode": cid,
+            "username": "external_rss",
+            "url": link,
+            "author": str(item.get("source") or "外部新聞來源").strip(),
+            "title": title,
+            "text": reflection or title,
+            "user_note": f"晨讀外部情報自動匯入（{generated_at or 'today'}）",
+            "source": "morning_reading_rss",
+            "matched_topic": str(data.get("subscription_id") or "mio_lifestyle"),
+            "status": "pending_review",
+            "created_at": now_iso(),
+            "reviewed_at": None,
+            "decision": None,
+        })
+        if len(results) >= max_results:
+            break
+    return results
+
+
 def run_crawler(max_new_candidates: int = 4) -> dict[str, Any]:
     interests = get_mio_interests()
     store = load_candidates()
@@ -142,6 +198,18 @@ def run_crawler(max_new_candidates: int = 4) -> dict[str, Any]:
 
     added = []
 
+    # 1. Ingest fresh external articles from daily morning_reading.json first (reliable RSS source)
+    for mr_item in discover_morning_reading_candidates(max_results=max_new_candidates):
+        if len(added) >= max_new_candidates:
+            break
+        if mr_item["id"] in existing_ids or mr_item["shortcode"] in existing_shortcodes:
+            continue
+        existing_candidates.append(mr_item)
+        existing_ids.add(mr_item["id"])
+        existing_shortcodes.add(mr_item["shortcode"])
+        added.append(mr_item)
+
+    # 2. Opportunistic public Threads search discovery
     for topic in interests:
         if len(added) >= max_new_candidates:
             break
