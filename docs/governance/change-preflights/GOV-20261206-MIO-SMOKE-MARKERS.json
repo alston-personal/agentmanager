@@ -1,0 +1,48 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-20261206-MIO-SMOKE-MARKERS",
+  "goal": "修正 Mio 公開路由 smoke 測試的期待標記，使其與 live 站實際導覽一致，讓 Mio Public Routes Diagnostic 通過",
+  "risk_tier": "high",
+  "phase": "implementation",
+  "status": "in-progress",
+  "ready_for_implementation": false,
+  "reviewers": [
+    "alston"
+  ],
+  "evidence_refs": [
+    "scripts/mio_public_route_smoke.py",
+    "https://github.com/alston-personal/agentmanager/pull/2427"
+  ],
+  "scope_inventory": [
+    "scripts/mio_public_route_smoke.py",
+    "AGENTS.md"
+  ],
+  "existing_capabilities": [
+    "沿用 Mio Public Routes Diagnostic 工作流程與 smoke 腳本",
+    "沿用 Documentation Reality Guard 權威文件耦合檢查",
+    "沿用 Branch Convergence Path Audit 路徑分類檢查"
+  ],
+  "authority_map": [
+    "GitHub protected branch 人工核准：合併權限",
+    "本變更僅修正測試期待標記與補充文件，不動 runtime 語義"
+  ],
+  "failure_modes": [
+    "live 站導覽再次變更時，smoke 標記會再次漂移，屆時 diagnostic 會失敗示警",
+    "AGENTS.md 為高風險路徑，變更需人工核准合併"
+  ],
+  "implementation_plan": [
+    "修正 scripts/mio_public_route_smoke.py：/personas/mio/ 期待標記改為 /mio-room/，observer 頁加 /personas/mio/wardrobe/ 標記",
+    "AGENTS.md Documentation Reality Rule 一節補充 smoke 標記與 live 站導覽一致的說明"
+  ],
+  "verification_plan": [
+    "開 PR 前對 live 站重跑 smoke 4 條全過",
+    "PR 上 Mio Public Routes Diagnostic、Documentation Reality Guard、Branch Convergence Path Audit 皆通過",
+    "python3 scripts/systemic_engineering_preflight.py --base origin/main"
+  ],
+  "rollback_plan": [
+    "以 git revert 回滾 PR，不影響 runtime 核心檔案"
+  ],
+  "unknowns": [
+    "live 站導覽未來是否再次變更"
+  ]
+}
