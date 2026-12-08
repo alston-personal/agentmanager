@@ -37,6 +37,7 @@ The model-independent **Cognitive IR / zero-cost arbitrary model switching** lay
 - Claims in documentation must be backed by implementation paths; verified claims also need tests/evidence.
 - **Capability does not imply authority.** A tool being available or a PR being mergeable does not authorize a protected-branch mutation.
 - **Production runtime truth is node-authoritative.** For runtime parity/health claims, consume the runtime node's `agentos.execution-receipt/v1`. A ChatGPT/container sandbox DNS or HTTP probe must never override or substitute for Oracle/runtime-node evidence. DNS failure, local-service failure, source mismatch, and public HTTP failure must remain distinguishable in the receipt.
+- **Centralized `.env` / Secret Governance (`agent_core/env_store.py`).** 所有 AgentOS 模組與子專案嚴禁直接讀取、寫入或硬編路徑存取 `.env` 檔案；所有環境變數與密鑰查詢／寫入必須統一透過 `agent_core.env_store`（`get_env` / `get_env_many` / `set_env` / `delete_env` / `list_env_keys`）或跨語言 CLI `scripts/agentos_env.py` 執行。
 
 ## Systemic Engineering First — High-Risk Change Preflight
 
