@@ -90,7 +90,7 @@
    - 新增 `discover_morning_reading_candidates()`，將每日更新之 `morning_reading.json` 外部新聞來源與澪的反思統整去重匯入 `intel_candidates.json`（`source: "morning_reading_rss"`, `post_inspiration: true`, `reply_allowed: false`），消除原 DuckDuckGo HTML 搜尋長期回傳 0 筆造成的外部情報空轉。
    - 改以 `AGENT_DATA_ROOT` 環境變數定位資料層路徑，符合跨平台規範。
 2. **晨讀轉帶圖貼文草稿生成器 (`scripts/mio_morning_image_draft_user.py`)**：
-   - 讀取 `morning_reading.json`，自動萃取並清理外部新聞焦點標題（去除媒體尾綴）與澪的第一人稱自然口吻反思，並依貼文內容匹配 `personas/mio/approved/assets/` 既有高畫質核准照片（物理防呆 `MIN_REAL_IMAGE_BYTES = 100_000`，自動剔除 9–41 KB 的舊版 PIL 幾何佔位圖，零額外 API 費用），於資料層 `$AGENT_DATA_ROOT/personas/sunlake-milkcat/drafts/` 產出與 `scripts/publish_galaxy_threads_day1_user.sh` 相容之成對 `.txt` + `.json`（含 `image_path` 與 `image_alt_text`）帶圖草稿，未經授權不自動發布。
+   - 讀取 `morning_reading.json`，自動萃取並清理外部新聞焦點標題（去除媒體尾綴）與澪的第一人稱自然口吻反思，並**依貼文內文動態組出專屬生圖提示詞 (`generation_prompt`)** 與 `image_generation_request`（嚴禁重覆回收已用過的舊圖；僅在附上新生成且 `>= 100 KB` 的高畫質圖檔時才標記 `ready_for_review`，否則 Fail-Closed 標記 `pending_image_generation`），未經授權不自動發布。
 3. **單元測試與實機驗證 (`tests/test_mio_morning_intel_image_draft.py`)**：
    - 驗證晨讀外部情報匯入、關鍵字圖片素材匹配與成對帶圖草稿產出。
 
