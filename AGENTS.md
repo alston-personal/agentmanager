@@ -38,6 +38,7 @@ The model-independent **Cognitive IR / zero-cost arbitrary model switching** lay
 - **Capability does not imply authority.** A tool being available or a PR being mergeable does not authorize a protected-branch mutation.
 - **Production runtime truth is node-authoritative.** For runtime parity/health claims, consume the runtime node's `agentos.execution-receipt/v1`. A ChatGPT/container sandbox DNS or HTTP probe must never override or substitute for Oracle/runtime-node evidence. DNS failure, local-service failure, source mismatch, and public HTTP failure must remain distinguishable in the receipt.
 - **Centralized `.env` / Secret Governance (`agent_core/env_store.py`).** 所有 AgentOS 模組與子專案嚴禁直接讀取、寫入或硬編路徑存取 `.env` 檔案；所有環境變數與密鑰查詢／寫入必須統一透過 `agent_core.env_store`（`get_env` / `get_env_many` / `set_env` / `delete_env` / `list_env_keys`）或跨語言 CLI `scripts/agentos_env.py` 執行。
+- **Real-Engine Demo / Trial Parity (展示與試用直連本體，嚴禁另造空殼).** 任何產品展示頁、線上試用（Trial）、Demo 或導購範例，必須直接呼叫被展示產品的真實核心引擎／程式碼路徑；嚴禁為了省事另寫簡化版平行實作（Shadow Demo）或由 LLM 腦補假輸出。若核心不支援唯讀／預覽模式，必須先擴充核心本身支援 `--dry-run` 或唯讀預覽介面。
 
 ## Systemic Engineering First — High-Risk Change Preflight
 
@@ -83,6 +84,15 @@ Provider-side acceptance is tracked separately and must prove that GitHub reject
 - **全系統所有輸出、對話回應、提示詞（System Prompts）、說明文件與代碼註解，嚴禁使用任何簡體中文**。
 - 所有 AI 代理（包括 Antigravity、Codex、Claude 等）回應一律嚴格使用**繁體中文（台灣習慣用語，zh-TW）**。
 - 違者視為嚴重違憲與治理失敗。
+
+## Real-Engine Demo / Trial Parity Rule (展示與試用直連本體鐵律)
+
+凡建立產品展示頁、線上試用（Trial / Sandbox）、導購互動頁或範例輸出時，必須嚴格遵守：
+
+1. **禁止平行空殼（No Shadow Demo）**：嚴禁為了展示而另寫一套簡化版邏輯、獨立 LLM Prompt 或假資料生成器來「模擬」產品功能。
+2. **強制直連本體引擎**：展示／試用服務必須直接 `import` 或呼叫被展示產品的真實核心模組／CLI（Single Source of Truth），確保使用者在試用頁看到的品質、欄位與邊界行為與實際出貨版本一致。
+3. **唯讀預覽由本體提供**：若展示情境不能產生外部副作用（例如不可寫回使用者的 YouTube 頻道、不可改動正式資料庫），應在**產品本體**擴充唯讀預覽介面或 `--dry-run` 模式，再由展示層呼叫該介面，不得在展示層繞過本體。
+4. **禁止腦補輸出**：若本體因外部限流、缺來源或失敗無法產出某項結果（例如無法取得字幕或分析失敗），必須誠實回報錯誤或明確標示來源限制，嚴禁由模型自行編造看似合理的假字幕或假數據充數。
 
 ## Documentation Reality Rule (Atomic Doc-Code Parity)
 
