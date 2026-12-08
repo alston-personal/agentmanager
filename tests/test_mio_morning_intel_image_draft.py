@@ -6,7 +6,9 @@ from pathlib import Path
 from scripts.mio_morning_image_draft_user import (
     MIN_REAL_IMAGE_BYTES,
     build_image_generation_prompt,
+    detect_season,
     generate_morning_image_draft,
+    resolve_visual_state,
 )
 from scripts.threads_intel_crawler import discover_morning_reading_candidates
 
@@ -100,6 +102,54 @@ class TestMioMorningIntelImageDraft(unittest.TestCase):
             )
             self.assertEqual(res2["status"], "ready_for_review")
             self.assertEqual(res2["image_path"], str(fresh_img))
+
+    def test_resolve_visual_state_applies_season_hair_body_and_wardrobe(self) -> None:
+        self.assertEqual(detect_season(12), "winter")
+        self.assertEqual(detect_season(7), "summer")
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            vs_path = tmp_path / "visual_state.json"
+            cat_path = tmp_path / "catalog.json"
+            vs_path.write_text(
+                json.dumps(
+                    {
+                        "temporal_state": {
+                            "hairstyle": {"length": "medium", "style": "low ponytail", "color": "deep brown"},
+                            "body_condition": {"build": "slim natural", "recent_trend": "toned"},
+                            "accessories": ["thin metal glasses"],
+                            "mood_expression": "gentle smile",
+                        }
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            cat_path.write_text(
+                json.dumps(
+                    {
+                        "items": [
+                            {
+                                "id": "mio-winter-coat-01",
+                                "name": "oatmeal wool coat over cream turtleneck",
+                                "seasons": ["winter"],
+                            }
+                        ]
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+
+            vs = resolve_visual_state(month=12, visual_state_path=vs_path, wardrobe_catalog_path=cat_path)
+            self.assertEqual(vs["season"], "winter")
+            self.assertEqual(vs["wardrobe_item_id"], "mio-winter-coat-01")
+            self.assertIn("low ponytail", vs["hairstyle"])
+            self.assertTrue(vs["require_reference_image_conditioning"])
+
+            bundle = build_image_generation_prompt("今天去獨立書店散步", visual_state=vs)
+            self.assertIn("oatmeal wool coat", bundle["generation_prompt"])
+            self.assertIn("thin metal glasses", bundle["generation_prompt"])
+            self.assertIn("Reference-conditioned", bundle["generation_prompt"])
 
 
 if __name__ == "__main__":

@@ -30,6 +30,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 AGENT_DATA_ROOT = Path(os.environ.get("AGENT_DATA_ROOT") or "/home/ubuntu/agent-data")
 DEFAULT_MORNING_READING = AGENT_DATA_ROOT / "personas/sunlake-milkcat/morning_reading.json"
 DEFAULT_REFERENCE_PACK = AGENT_DATA_ROOT / "personas/sunlake-milkcat/reference_pack.json"
+DEFAULT_VISUAL_STATE = AGENT_DATA_ROOT / "personas/sunlake-milkcat/visual_state.json"
+DEFAULT_WARDROBE_CATALOG = AGENT_DATA_ROOT / "personas/sunlake-milkcat/wardrobe/catalog.json"
 DEFAULT_CANONICAL_REF_IMAGE = AGENT_DATA_ROOT / "media/mio/references/mio-wardrobe-body-reference-v2.1.jpg"
 DEFAULT_OUTPUT_DIR = AGENT_DATA_ROOT / "personas/sunlake-milkcat/drafts"
 
@@ -99,8 +101,74 @@ def build_post_text(morning_data: dict[str, Any]) -> str:
     return text[:480]
 
 
-def build_image_generation_prompt(post_text: str) -> dict[str, str]:
-    """Builds a content-driven image generation prompt and Traditional Chinese alt text."""
+def detect_season(month: int) -> str:
+    if month in (12, 1, 2):
+        return "winter"
+    if month in (3, 4, 5):
+        return "spring"
+    if month in (6, 7, 8):
+        return "summer"
+    return "autumn"
+
+
+def resolve_visual_state(
+    month: int,
+    visual_state_path: Path = DEFAULT_VISUAL_STATE,
+    wardrobe_catalog_path: Path = DEFAULT_WARDROBE_CATALOG,
+) -> dict[str, Any]:
+    """Combines immutable identity anchors with mutable temporal state (hair, body, season, wardrobe)."""
+    raw: dict[str, Any] = {}
+    if visual_state_path.is_file():
+        try:
+            raw = json.loads(visual_state_path.read_text(encoding="utf-8"))
+        except Exception:
+            raw = {}
+
+    temporal = raw.get("temporal_state") if isinstance(raw.get("temporal_state"), dict) else {}
+    hair = temporal.get("hairstyle") if isinstance(temporal.get("hairstyle"), dict) else {}
+    body = temporal.get("body_condition") if isinstance(temporal.get("body_condition"), dict) else {}
+    sw = temporal.get("seasonal_wardrobe") if isinstance(temporal.get("seasonal_wardrobe"), dict) else {}
+
+    season = str(sw.get("current_season_override") or "").strip().lower() or detect_season(month)
+    fallbacks = sw.get("fallback_outfit_by_season") if isinstance(sw.get("fallback_outfit_by_season"), dict) else {}
+    outfit = str(
+        fallbacks.get(season)
+        or "seasonal casual outfit appropriate for Taipei weather"
+    )
+    wardrobe_item_id: str | None = None
+
+    if wardrobe_catalog_path.is_file():
+        try:
+            cat = json.loads(wardrobe_catalog_path.read_text(encoding="utf-8"))
+            for item in cat.get("items") or []:
+                if not isinstance(item, dict):
+                    continue
+                seasons = item.get("seasons") or ([item.get("season")] if item.get("season") else [])
+                seasons_norm = [str(s).strip().lower() for s in seasons if s]
+                if season in seasons_norm and (item.get("description") or item.get("name")):
+                    outfit = str(item.get("description") or item.get("name")).strip()
+                    wardrobe_item_id = str(item.get("id") or item.get("item_id") or "")
+                    break
+        except Exception:
+            pass
+
+    return {
+        "season": season,
+        "hairstyle": f"{hair.get('color', 'deep brown')} {hair.get('length', 'shoulder-length')} hair, {hair.get('style', 'natural loose with 7:3 side part')}",
+        "body_condition": f"{body.get('build', 'slim natural')} build ({body.get('recent_trend', 'stable')})",
+        "outfit": outfit,
+        "wardrobe_item_id": wardrobe_item_id,
+        "accessories": temporal.get("accessories") or [],
+        "mood_expression": str(temporal.get("mood_expression") or "calm warm restrained smile"),
+        "require_reference_image_conditioning": True,
+    }
+
+
+def build_image_generation_prompt(
+    post_text: str,
+    visual_state: dict[str, Any] | None = None,
+) -> dict[str, str]:
+    """Builds a content-driven image generation prompt combining immutable identity + temporal state."""
     lowered = post_text.lower()
     scene_hints: list[str] = []
     alt_hints: list[str] = []
@@ -125,9 +193,13 @@ def build_image_generation_prompt(post_text: str) -> dict[str, str]:
         scene_hints.append("sitting by a sunlit wooden window table in a quiet Taiwanese café with a notebook and ceramic cup")
         alt_hints.append("窗邊日光下的安靜咖啡館木桌旁")
 
+    vs = visual_state or resolve_visual_state(datetime.now(timezone.utc).month)
+    accessories_str = f", accessories: {', '.join(vs['accessories'])}" if vs.get("accessories") else ""
     prompt = (
-        f"Natural candid 35mm lifestyle photograph of Mio: {MIO_VISUAL_IDENTITY} "
-        f"Wearing a relaxed cream knit cardigan. "
+        f"Reference-conditioned 35mm candid lifestyle photograph of Mio (preserve exact face identity from canonical reference image): "
+        f"{MIO_VISUAL_IDENTITY} "
+        f"Current temporal state ({vs['season']}): {vs['hairstyle']}; {vs['body_condition']}; "
+        f"wearing {vs['outfit']}{accessories_str}; expression: {vs['mood_expression']}. "
         f"Scene inspired by today's post: {'; '.join(scene_hints)}. "
         f"Realistic natural lighting, shallow depth of field, high detail, no text or watermarks."
     )
@@ -142,6 +214,8 @@ def generate_morning_image_draft(
     morning_reading_path: Path = DEFAULT_MORNING_READING,
     output_dir: Path = DEFAULT_OUTPUT_DIR,
     generated_image_path: Path | None = None,
+    visual_state_path: Path = DEFAULT_VISUAL_STATE,
+    wardrobe_catalog_path: Path = DEFAULT_WARDROBE_CATALOG,
     dry_run: bool = False,
 ) -> dict[str, Any]:
     if not morning_reading_path.is_file():
@@ -149,11 +223,23 @@ def generate_morning_image_draft(
 
     morning_data = json.loads(morning_reading_path.read_text(encoding="utf-8"))
     post_text = build_post_text(morning_data)
-    prompt_bundle = build_image_generation_prompt(post_text)
 
     gen_at = str(morning_data.get("generated_at") or "")
     date_match = re.search(r"(\d{4})-(\d{2})-(\d{2})", gen_at)
-    date_slug = "".join(date_match.groups()) if date_match else datetime.now(timezone.utc).strftime("%Y%m%d")
+    if date_match:
+        date_slug = "".join(date_match.groups())
+        post_month = int(date_match.group(2))
+    else:
+        now = datetime.now(timezone.utc)
+        date_slug = now.strftime("%Y%m%d")
+        post_month = now.month
+
+    visual_state = resolve_visual_state(
+        month=post_month,
+        visual_state_path=visual_state_path,
+        wardrobe_catalog_path=wardrobe_catalog_path,
+    )
+    prompt_bundle = build_image_generation_prompt(post_text, visual_state=visual_state)
 
     stem = f"mio-post-{date_slug}-morning-intel-image-v1"
     txt_path = output_dir / f"{stem}.txt"
@@ -187,7 +273,9 @@ def generate_morning_image_draft(
             "image_generation_request": {
                 "mode": "generate",
                 "action_id": stem,
+                "require_reference_image_conditioning": True,
                 "generation_prompt": prompt_bundle["generation_prompt"],
+                "visual_state_snapshot": visual_state,
                 "target_output_path": str(default_generated_png),
                 "reference_pack_path": str(DEFAULT_REFERENCE_PACK),
                 "canonical_reference_image": str(DEFAULT_CANONICAL_REF_IMAGE),
