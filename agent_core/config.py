@@ -3,27 +3,18 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from agent_core.env_store import (
+    default_project_root,
+    delete_env,
+    get_env,
+    get_env_many,
+    list_env_keys,
+    load_default_env,
+    set_env,
+)
 
-PROJECT_ROOT = Path(
-    os.environ.get("AGENT_PROJECT_ROOT", Path(__file__).resolve().parents[1])
-).expanduser().resolve()
-
-
-def _load_env_file(path: Path) -> None:
-    if not path.exists():
-        return
-    for raw_line in path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        key = key.strip()
-        value = os.path.expandvars(value.strip().strip('"').strip("'"))
-        os.environ.setdefault(key, value)
-
-
-_load_env_file(PROJECT_ROOT / ".env")
-_load_env_file(Path(os.path.expanduser("~")) / ".agentos.secrets")
+PROJECT_ROOT = default_project_root()
+load_default_env(override=False)
 
 HOME = Path.home()
 AGENT_DATA_ROOT = Path(
