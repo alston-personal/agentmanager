@@ -93,7 +93,9 @@ class TestMioMorningIntelImageDraft(unittest.TestCase):
             spec = json.loads(json_file.read_text(encoding="utf-8"))
             self.assertIn("image_path", spec)
             self.assertIn("image_alt_text", spec)
-            self.assertIn("週二晨讀", txt_file.read_text(encoding="utf-8"))
+            post_body = txt_file.read_text(encoding="utf-8")
+            self.assertIn("前進花蓮獨立書店", post_body)
+            self.assertIn("放慢節奏", post_body)
 
 
 if __name__ == "__main__":

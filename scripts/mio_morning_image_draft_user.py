@@ -86,29 +86,56 @@ def select_approved_image(text_blob: str, project_root: Path = PROJECT_ROOT) -> 
     raise FileNotFoundError("No approved Mio image asset found under personas/mio/approved/assets/")
 
 
+def _clean_headline(raw: str) -> str:
+    """Strips trailing publisher suffix like ' - 自由藝文網' for natural prose."""
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    # Strip trailing ' - Publisher' or ' | Publisher'
+    text = re.split(r"\s+[-|｜]\s+", text, maxsplit=1)[0].strip()
+    return text
+
+
 def build_post_text(morning_data: dict[str, Any]) -> str:
-    """Builds a concise Traditional Chinese Threads post from morning_reading.json."""
+    """Builds a natural Traditional Chinese Threads post from morning_reading.json."""
     synthesized = morning_data.get("synthesized") if isinstance(morning_data.get("synthesized"), dict) else {}
-    title = str(synthesized.get("title") or "").strip()
-    takeaway = str(synthesized.get("one_sentence_takeaway") or "").strip()
     reflection = str(synthesized.get("persona_reflection") or "").strip()
+    takeaway = str(synthesized.get("one_sentence_takeaway") or "").strip()
+
+    raw_sources = morning_data.get("raw_sources") or []
+    highlights = synthesized.get("highlights") or []
+
+    featured_headline = ""
+    if highlights and isinstance(highlights[0], dict):
+        featured_headline = _clean_headline(str(highlights[0].get("headline") or ""))
+    if not featured_headline and raw_sources and isinstance(raw_sources[0], dict):
+        featured_headline = _clean_headline(str(raw_sources[0].get("title") or ""))
+
+    second_headline = ""
+    for src in raw_sources[1:]:
+        if not isinstance(src, dict):
+            continue
+        cand = _clean_headline(str(src.get("title") or ""))
+        if cand and featured_headline and cand[:6] != featured_headline[:6]:
+            second_headline = cand
+            break
 
     parts: list[str] = []
-    if title:
-        parts.append(title)
-    if reflection:
-        parts.append(reflection)
+    if featured_headline:
+        parts.append(f"今天晨讀看到一篇很有意思的分享：「{featured_headline}」。")
+        if second_headline:
+            parts.append(f"順手還滑到「{second_headline}」，覺得最近的生活靈感又多了一點。")
     elif takeaway:
         parts.append(takeaway)
 
-    if not parts:
-        raw = morning_data.get("raw_sources") or []
-        if raw and isinstance(raw[0], dict) and raw[0].get("title"):
-            parts.append(f"今天晨讀看到一篇很有意思的分享：{raw[0]['title']}")
-        else:
-            parts.append("今天早上整理了一下外部資訊，慢慢走、把喜歡的細節記下來。")
+    if reflection:
+        parts.append(reflection)
+    elif not parts:
+        parts.append("今天早上整理了一下外部資訊，慢慢走、把喜歡的細節記下來。")
 
-    text = "\n\n".join(parts).strip()
+    parts.append("你們最近有私藏的散步路線或小店嗎？")
+
+    text = "\n\n".join(p for p in parts if p).strip()
     # Threads post length safety cap (500 chars)
     return text[:480]
 
@@ -124,12 +151,8 @@ def generate_morning_image_draft(
 
     morning_data = json.loads(morning_reading_path.read_text(encoding="utf-8"))
     post_text = build_post_text(morning_data)
-    raw_titles = " ".join(
-        str(x.get("title") or "")
-        for x in (morning_data.get("raw_sources") or [])
-        if isinstance(x, dict)
-    )
-    asset = select_approved_image(f"{post_text} {raw_titles}", project_root=project_root)
+    # Match image specifically against the featured post text so image and copy stay aligned
+    asset = select_approved_image(post_text, project_root=project_root)
 
     gen_at = str(morning_data.get("generated_at") or "")
     date_match = re.search(r"(\d{4})-(\d{2})-(\d{2})", gen_at)
