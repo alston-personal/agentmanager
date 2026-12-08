@@ -3028,3 +3028,12 @@ Added Realm Owner self-service issuance, listing, revocation, and verification f
 - **Control Plane APIs (`agent_core/distributed_gateway.py`)**: Added `GET/POST /v1/account/virtual-one/mcp-tokens`, `POST /v1/account/virtual-one/mcp-tokens/revoke` (OAuth Realm Owner session + same-origin CSRF check), and `GET /v1/auth/mcp-verify` (Bearer verification requiring `mcp.connect`).
 - **Console UI (`agent_core/companion_web.py`)**: Added the MCP Bearer Token management section to `MY_ONE_HTML` (`/my-one`) with one-time plaintext reveal/copy and per-token revocation.
 - **Verification**: Unit tested in `tests/test_console_mcp_tokens.py` (subject isolation, CSRF origin check, issuance/listing/revocation lifecycle, `/v1/auth/mcp-verify` enforcement, and Console HTML controls).
+
+
+### 2026-12-08 — Atlas Daily Digest Script & Skill (`atlas_daily_digest`)
+
+Added a unified proactive health, governance, and conversation digest tool to eliminate manual status chasing:
+
+- **Digest Script (`scripts/atlas_daily_digest.py`)**: Collects failed user systemd services, live public site HTTP probes, >1 GB oversized logs, Zeus Writer gatekeeper status, Open PRs, Canonical IR pending tasks, and recent 7-day Antigravity conversations with clickable `conversation://<id>` links; supports `--markdown`, `--json`, and `--notify-telegram`.
+- **On-Demand Skill (`.agent/skills/atlas_daily_digest/SKILL.md`)**: Provides the on-demand entry point sharing the exact same single source of truth as scheduled Telegram digests.
+- **Verification**: Unit tested in `tests/test_atlas_daily_digest.py`.
