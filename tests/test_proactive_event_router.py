@@ -128,6 +128,25 @@ class ProactiveEventRouterTests(unittest.TestCase):
             self.assertEqual(receipt["counts"]["routed"], 1)
             self.assertEqual(called, [e_ok.event_id])
 
+    def test_telegram_notification_respects_dry_run(self) -> None:
+        from scripts.proactive_sentinel_tick import notify_telegram_escalations
+
+        fake_receipt = {
+            "decisions": [
+                {
+                    "tier": "tier3_human_escalation",
+                    "action": "would_escalate_to_human",
+                    "source_guard": "deploy_parity_guard",
+                    "dedupe_key": "deploy:drift",
+                    "recommended_action": "redeploy",
+                }
+            ]
+        }
+        res = notify_telegram_escalations(fake_receipt, dry_run=True)
+        self.assertFalse(res["sent"])
+        self.assertEqual(res["reason"], "dry_run")
+        self.assertEqual(res["count"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

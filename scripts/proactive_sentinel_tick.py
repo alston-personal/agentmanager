@@ -12,6 +12,8 @@ import argparse
 import json
 import subprocess
 import sys
+import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -115,11 +117,87 @@ def probe_unmerged_branches(repo_root: Path = REPO_ROOT) -> list[ProactiveEvent]
     ]
 
 
+def probe_failed_systemd_services() -> list[ProactiveEvent]:
+    """Detect failed user systemd services (ignoring not-found ghost units)."""
+    try:
+        proc = subprocess.run(
+            ["systemctl", "--user", "--failed", "--no-legend", "--plain"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except Exception:
+        return []
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return []
+
+    failed_units: list[str] = []
+    for line in proc.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and parts[1] != "not-found":
+            failed_units.append(parts[0])
+    if not failed_units:
+        return []
+
+    joined = ", ".join(failed_units[:5])
+    return [
+        ProactiveEvent(
+            source_guard="systemd_user_failed",
+            event_type="service_degraded",
+            severity="warn",
+            dedupe_key=f"service_degraded:{','.join(sorted(failed_units))}",
+            summary=f"偵測到 {len(failed_units)} 個 Oracle user systemd 服務異常：{joined}",
+            recommended_action="執行 `systemctl --user status <unit>` 與 `journalctl --user -u <unit> -n 30` 排查並修復。",
+            evidence_ref="systemctl --user --failed",
+            target_role="system.atlas",
+            metadata={"failed_units": failed_units},
+        )
+    ]
+
+
+def notify_telegram_escalations(receipt: dict[str, Any], *, dry_run: bool = False) -> dict[str, Any]:
+    """Send a concise Telegram alert for newly routed Tier-3 human escalations."""
+    escalations = [
+        d for d in receipt.get("decisions", [])
+        if d.get("tier") == "tier3_human_escalation"
+        and d.get("action") in {"escalated_to_human_inbox", "would_escalate_to_human"}
+    ]
+    if not escalations:
+        return {"sent": False, "reason": "no_tier3_escalations", "count": 0}
+    if dry_run:
+        return {"sent": False, "reason": "dry_run", "count": len(escalations)}
+
+    from agent_core.env_store import get_env_many
+
+    env = get_env_many(["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHANNEL_ID"])
+    token = (env.get("TELEGRAM_BOT_TOKEN") or "").strip()
+    chat_id = (env.get("TELEGRAM_CHANNEL_ID") or "").strip()
+    if not token or not chat_id:
+        return {"sent": False, "reason": "missing_telegram_credentials", "count": len(escalations)}
+
+    lines = [f"🚨 AgentOS 主動哨兵告警（{len(escalations)} 項需拍板）"]
+    for item in escalations[:5]:
+        lines.append(f"• [{item.get('source_guard')}] {item.get('dedupe_key')}")
+        lines.append(f"  建議：{item.get('recommended_action')}")
+    text = "\n".join(lines)
+
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    data = urllib.parse.urlencode({"chat_id": chat_id, "text": text}).encode("utf-8")
+    req = urllib.request.Request(url, data=data, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return {"sent": resp.status == 200, "status": resp.status, "count": len(escalations)}
+    except Exception as exc:
+        return {"sent": False, "reason": f"{type(exc).__name__}: {exc}", "count": len(escalations)}
+
+
 def collect_guard_events(repo_root: Path = REPO_ROOT) -> list[ProactiveEvent]:
     events: list[ProactiveEvent] = []
     events.extend(probe_ir_selector_consistency())
     events.extend(probe_deploy_parity(repo_root))
     events.extend(probe_unmerged_branches(repo_root))
+    events.extend(probe_failed_systemd_services())
     return events
 
 
@@ -129,6 +207,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--dry-run", action="store_true", help="Preview routing decisions without writing state.")
     parser.add_argument("--json", action="store_true", help="Print full JSON receipt.")
+    parser.add_argument(
+        "--notify-telegram",
+        action="store_true",
+        help="Push newly routed Tier-3 human escalations to Oracle Telegram channel.",
+    )
     parser.add_argument(
         "--cooldown-seconds",
         type=int,
@@ -140,6 +223,8 @@ def main(argv: list[str] | None = None) -> int:
     events = collect_guard_events(REPO_ROOT)
     router = ProactiveEventRouter(cooldown_seconds=args.cooldown_seconds)
     receipt = router.route(events, dry_run=args.dry_run)
+    if args.notify_telegram:
+        receipt["telegram_notification"] = notify_telegram_escalations(receipt, dry_run=args.dry_run)
 
     if args.json:
         print(json.dumps(receipt, ensure_ascii=False, indent=2))

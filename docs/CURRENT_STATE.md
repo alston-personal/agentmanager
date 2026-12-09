@@ -5,6 +5,15 @@
    - 更新 `DistributedGatewayService.resolve_active_project()`（`agent_core/distributed_gateway.py`）於無 `hint` 查詢時優先採用已授權的 `ONE_ACTIVE_CONTINUATION`，同時嚴格遵守 `principal.allows_project()` 範圍隔離。
 2. **Verification (`tests/test_p1_generation_parity.py`)**:
    - 單元測試覆蓋舊 `task_input` 不覆蓋權威世代、無 hint 優先採用 `ONE_ACTIVE_CONTINUATION` 及 Principal 專案範圍隔離（3/3 PASS）。
+## 2026-12-09 — Scheme B Phase 2: Systemd Failed-Service Probe, Telegram Tier-3 Escalation & Timer
+
+1. **Expanded Sentinel Probes & Telegram Escalation (`scripts/proactive_sentinel_tick.py`)**:
+   - 新增 `probe_failed_systemd_services()` 偵測 Oracle user systemd 失敗服務（過濾 `not-found` 幽靈單元，分流至 `tier2_role_dispatch`）。
+   - 新增 `--notify-telegram` 與 `notify_telegram_escalations()`，透過 `agent_core.env_store.get_env_many` 讀取 Oracle Telegram 憑證，僅針對通過 6 小時冷卻的新增 `tier3_human_escalation` 事件發送精簡拍板推播（`--dry-run` 嚴格不發送）。
+2. **Oracle 常駐排程 (`agentos-proactive-sentinel.timer`)**:
+   - 掛載 user systemd timer 每 30 分鐘自動執行一次主動哨兵巡檢。
+3. **Verification (`tests/test_proactive_event_router.py`)**:
+   - 補齊 Telegram 推播 `--dry-run` 攔截測試（5/5 PASS）。
 
 ---
 
@@ -145,11 +154,8 @@
 2. **晨讀轉帶圖貼文草稿生成器 (`scripts/mio_morning_image_draft_user.py`)**：
    - 讀取 `morning_reading.json`，自動萃取並清理外部新聞焦點標題（去除媒體尾綴）與澪的第一人稱自然口吻反思，並**依貼文內文動態組出專屬生圖提示詞 (`generation_prompt`)** 與 `image_generation_request`（嚴禁重覆回收已用過的舊圖；僅在附上新生成且 `>= 100 KB` 的高畫質圖檔時才標記 `ready_for_review`，否則 Fail-Closed 標記 `pending_image_generation`），未經授權不自動發布。
    - **永久特徵 vs. 暫時性狀態分層 (`$AGENT_DATA_ROOT/personas/sunlake-milkcat/visual_state.json`)**：區分鎖定之永久臉部基準（`reference_pack.json` + `require_reference_image_conditioning: true`）與隨時間演進之暫時性狀態（髮型、體態／胖瘦、依月份自動偵測季節並優先匹配衣櫃 `wardrobe/catalog.json` 季節單品、配件與神情）。
-<<<<<<< HEAD
    - **Gemini Web 帶參考圖生圖執行器 (`scripts/mio_gemini_web_image_gen.py`)**：透過 Oracle 常駐 Chromium CDP (`127.0.0.1:9222`) 上傳基準參考圖與當日 `generation_prompt`（強制約束右眼下淡小痣與過胸空氣瀏海長髮），明確點擊傳送按鈕並透過 `page.on("response")` 攔截無浮層高畫質原圖（排除基準圖回傳）驗證 `>= 100 KB` 後自動回寫草稿為 `ready_for_review`（Fail-Closed，絕不回退舊圖）；內建 `cleanup_idle_cdp_tabs()`（`--cleanup-only`）與逐步驟追蹤日誌，防止閒置 `about:blank`/`example.com` 分頁洩漏拖垮 CDP。
-=======
    - **Gemini Web 帶參考圖生圖執行器 (`scripts/mio_gemini_web_image_gen.py`)**：透過 Oracle 常駐 Chromium CDP (`127.0.0.1:9222`) 上傳基準參考圖與當日 `generation_prompt`，下載並驗證 `>= 100 KB` 新圖後自動回寫草稿為 `ready_for_review`（Fail-Closed，絕不回退舊圖）；內建 `cleanup_idle_cdp_tabs()`（`--cleanup-only`）與逐步驟追蹤日誌，防止閒置 `about:blank`/`example.com` 分頁洩漏拖垮 CDP。
->>>>>>> origin/main
    - **作息與精力驅動觸發器 (`scripts/mio_rhythm_image_post_trigger.py`)**：取代固定時間打卡排程，依澪的 `life_state.json` 清醒時段（台北 08:00–22:59）、精力門檻（`>= 25.0`）、冷卻期（`>= 18h`）與自然靈感機率自主決定何時產出帶圖貼文草稿。
    - **單元測試與實機驗證 (`tests/test_mio_morning_intel_image_draft.py`, `tests/test_mio_rhythm_image_post_trigger.py`)**：
    - 驗證晨讀外部情報匯入、關鍵字圖片素材匹配與成對帶圖草稿產出。
