@@ -186,10 +186,37 @@ def generate_image_via_gemini_web(
                 _trace("prompt_missing", page.url)
                 return {"ok": False, "error_code": "GEMINI_WEB_PROMPT_BOX_NOT_FOUND", "url": page.url}
 
+            # Register response interceptor AFTER prompt submit to capture clean raw generated image bytes
+            ref_bytes = reference_image.read_bytes()
+            ref_len = len(ref_bytes)
+            captured_raw_images: list[tuple[str, bytes]] = []
+            prompt_submitted_at = 0.0
+
+            def _on_response(resp) -> None:
+                if prompt_submitted_at <= 0.0:
+                    return
+                # Skip immediate echo of the uploaded reference image (first 8s after submit)
+                if time.time() - prompt_submitted_at < 8.0:
+                    return
+                try:
+                    ctype = (resp.headers.get("content-type") or "").lower()
+                    if not ctype.startswith("image/"):
+                        return
+                    if resp.status != 200:
+                        return
+                    body = resp.body()
+                    if len(body) >= MIN_REAL_IMAGE_BYTES and body != ref_bytes and abs(len(body) - ref_len) > 512:
+                        captured_raw_images.append((resp.url, body))
+                except Exception:
+                    pass
+
+            page.on("response", _on_response)
+
             _trace("prompt_submit")
             editor.click()
             editor.fill(instruction)
             page.wait_for_timeout(800)
+            prompt_submitted_at = time.time()
             sent_via_btn = False
             for sel in (
                 'button[aria-label*="Send"]',
@@ -216,6 +243,17 @@ def generate_image_via_gemini_web(
             deadline = time.time() + timeout_seconds
             while time.time() < deadline:
                 page.wait_for_timeout(3000)
+                if captured_raw_images:
+                    _, raw_bytes = captured_raw_images[-1]
+                    output_path.parent.mkdir(parents=True, exist_ok=True)
+                    output_path.write_bytes(raw_bytes)
+                    _trace("img_intercepted_raw", f"bytes={len(raw_bytes)}")
+                    return {
+                        "ok": True,
+                        "provider": "gemini-web-cdp-response-intercept",
+                        "image_path": str(output_path),
+                        "bytes": len(raw_bytes),
+                    }
                 imgs = page.locator("img").all()
                 for im in reversed(imgs):
                     try:
