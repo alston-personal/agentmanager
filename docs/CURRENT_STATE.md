@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 ## 2026-12-09 — Reusable SaaS Billing, Credits Ledger & Gumroad Webhook Engine (`agent_core/saas_billing/`)
 
 1. **Multi-App SaaS Billing Store (`agent_core/saas_billing/store.py`)**:
@@ -8,6 +9,8 @@
 
 ---
 
+=======
+>>>>>>> origin/main
 ## 2026-12-09 — Base Role (`core.root`) First-Principles Skill Inheritance & Global Agent Mandate
 
 1. **Base Role & Registry Skill Inheritance (`.agent/roles/base_role.md`, `.agent/roles/registry.yaml`, `agent_core/role_runtime.py`)**:
