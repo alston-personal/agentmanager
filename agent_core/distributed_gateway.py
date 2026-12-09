@@ -22,6 +22,7 @@ from .client_auth import ClientPrincipal, ClientTokenStore, DEFAULT_MCP_PERMISSI
 from .context_compiler import compile_execution_context
 from .distributed_control_plane import DistributedControlPlane
 from .project_state import read_project_state
+from .role_dispatch import dispatch_role_chain as _dispatch_role_chain, resolve_role as _resolve_role
 from .approval_broker import list_approvals, resolve_approval, park_approval
 from .recon_web import render_recon_html, render_pantheon_html
 from .companion_web import render_companion_html, render_public_entry_html, render_welcome_html, render_platform_review_html, render_platform_auth_gate_html, render_my_one_html
@@ -160,11 +161,34 @@ class DistributedGatewayService:
             )
             best_score = int(ranked[0]["hint_score"])
             if best_score <= 0:
+                role_probe = _resolve_role(hint, principal=principal)
+                recovery_actions: list[dict[str, Any]] = []
+                if role_probe.get("resolution") == "resolved" and role_probe.get("role"):
+                    matched_role = role_probe["role"]
+                    recovery_actions.append(
+                        {
+                            "action": "use_role_resolution",
+                            "endpoint": "/v1/roles/resolve",
+                            "dispatch_endpoint": "/v1/roles/dispatch-chain",
+                            "role_id": matched_role["role_id"],
+                            "default_project_id": matched_role["default_project_id"],
+                            "description": "此提示對應到 AgentOS 角色而非歷史專案 ID，請改用角色解析或跨角色派發入口。",
+                        }
+                    )
+                else:
+                    recovery_actions.append(
+                        {
+                            "action": "list_or_resolve_role",
+                            "endpoint": "/v1/roles/resolve",
+                            "description": "查無符合提示的歷史專案，若要指定角色請改呼叫 /v1/roles/resolve。",
+                        }
+                    )
                 return {
                     "protocol": "agentos.active-project/v1",
                     "resolution": "no_hint_match",
                     "project_id": None,
                     "candidates": ranked[:5],
+                    "recovery_actions": recovery_actions,
                 }
             tied = [item for item in ranked if int(item["hint_score"]) == best_score]
             if len(tied) > 1 and tied[0]["last_active_at"] == tied[1]["last_active_at"]:
@@ -183,6 +207,23 @@ class DistributedGatewayService:
             "selected": selected,
             "candidates": ranked[:5],
         }
+
+    def resolve_role(
+        self,
+        body: dict[str, Any],
+        *,
+        principal: ClientPrincipal | None = None,
+    ) -> dict[str, Any]:
+        query = str(body.get("role") or body.get("query") or body.get("hint") or "").strip()
+        return _resolve_role(query, principal=principal)
+
+    def dispatch_role_chain(
+        self,
+        body: dict[str, Any],
+        *,
+        principal: ClientPrincipal | None = None,
+    ) -> dict[str, Any]:
+        return _dispatch_role_chain(body, store=self.store, principal=principal)
 
     def submit(self, body: dict[str, Any]) -> dict[str, Any]:
         raw_ir = body.get("canonical_ir")
@@ -849,6 +890,12 @@ class DistributedGatewayHandler(BaseHTTPRequestHandler):
             if path == "/v1/projects/resolve-active":
                 if not self._require("project.read"): return
                 self._json(200, self.server.service.resolve_active_project(body, principal=self._principal())); return
+            if path == "/v1/roles/resolve":
+                if not self._require("project.read"): return
+                self._json(200, self.server.service.resolve_role(body, principal=self._principal())); return
+            if path == "/v1/roles/dispatch-chain":
+                if not self._require("task.submit"): return
+                self._json(202, self.server.service.dispatch_role_chain(body, principal=self._principal())); return
             if path == "/v1/tasks":
                 project_id = str(body.get("project_id") or "")
                 capability = str(body.get("capability") or "")
