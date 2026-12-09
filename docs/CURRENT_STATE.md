@@ -1,3 +1,13 @@
+## 2026-12-09 — Reusable SaaS Billing, Credits Ledger & Gumroad Webhook Engine (`agent_core/saas_billing/`)
+
+1. **Multi-App SaaS Billing Store (`agent_core/saas_billing/store.py`)**:
+   - 建立可抽離複用於全系統各產品（以 `app_id` 隔離）的共用 SaaS 會員 Credits 帳本（SQLite WAL + 執行緒鎖），直接複用既有 OAuth/Email 登入身分，無需重寫登入。
+   - 支援月度額度跨月自動 Renew、永不過期加購點數（優先扣月度、再扣加購）、不可變交易流水、序號生成與兌換、Gumroad Ping Webhook 冪等入帳（依 `sale_id` 防重），以及管理員查詢與手動補點。
+2. **Verification (`tests/test_saas_billing.py`)**:
+   - 覆蓋建帳與跨月 Renew 保留加購點數、餘額不足攔截、序號兌換防重、Gumroad Webhook 冪等與跨 `app_id` 隔離（4/4 PASS）。
+
+---
+
 ## 2026-12-09 — Base Role (`core.root`) First-Principles Skill Inheritance & Global Agent Mandate
 
 1. **Base Role & Registry Skill Inheritance (`.agent/roles/base_role.md`, `.agent/roles/registry.yaml`, `agent_core/role_runtime.py`)**:
