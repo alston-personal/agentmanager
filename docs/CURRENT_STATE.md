@@ -1,3 +1,13 @@
+## 2026-12-09 — P1 ONE_ACTIVE_CONTINUATION Generation Parity (`agent_core/project_state.py`, `agent_core/distributed_gateway.py`)
+
+1. **Authoritative ONE_ACTIVE_CONTINUATION Precedence**:
+   - 更新 `read_project_state()`（`agent_core/project_state.py`）優先查詢 `resolve_active_continuation()`；當 `ONE_ACTIVE_CONTINUATION` 對應目標 `project_id` 時，直接以最新 Canonical IR 為權威（`currentSource="one_active_continuation"`, `freshness="authoritative"`, `recommendedAction="continue"`），防止舊 SQLite `tasks` 列的 `task_input` 覆蓋最新世代與 `next_action`。
+   - 更新 `DistributedGatewayService.resolve_active_project()`（`agent_core/distributed_gateway.py`）於無 `hint` 查詢時優先採用已授權的 `ONE_ACTIVE_CONTINUATION`，同時嚴格遵守 `principal.allows_project()` 範圍隔離。
+2. **Verification (`tests/test_p1_generation_parity.py`)**:
+   - 單元測試覆蓋舊 `task_input` 不覆蓋權威世代、無 hint 優先採用 `ONE_ACTIVE_CONTINUATION` 及 Principal 專案範圍隔離（3/3 PASS）。
+
+---
+
 ## 2026-12-09 — Scheme B Phase 1: Unified Proactive Event Router & Sentinel Tick
 
 1. **Proactive Event Router (`agent_core/proactive_event_router.py`)**:

@@ -99,6 +99,36 @@ class DistributedGatewayService:
         """
 
         hint = str(body.get("hint") or "").strip().casefold()
+        if not hint:
+            try:
+                active = resolve_active_continuation()
+                selector = active.get("selector") if isinstance(active.get("selector"), dict) else {}
+                active_pid = str(selector.get("project_id") or "").strip()
+                if active_pid and (principal is None or principal.allows_project(active_pid)):
+                    state = read_project_state(self.store, active_pid)
+                    current_ir = state.get("currentIR") if isinstance(state.get("currentIR"), dict) else {}
+                    selected_active = {
+                        "project_id": active_pid,
+                        "last_active_at": selector.get("activated_at"),
+                        "recommended_action": state.get("recommendedAction") or "continue",
+                        "current_source": "one_active_continuation",
+                        "freshness": "authoritative",
+                        "goal": str(current_ir.get("goal") or "") or None,
+                        "index_id": selector.get("index_id"),
+                        "ir_id": selector.get("ir_id"),
+                        "hint_score": 100,
+                    }
+                    return {
+                        "protocol": "agentos.active-project/v1",
+                        "resolution": "resolved",
+                        "authority": "one_active_continuation",
+                        "project_id": active_pid,
+                        "active_selector": selector,
+                        "selected": selected_active,
+                        "candidates": [selected_active],
+                    }
+            except (FileNotFoundError, ValueError, KeyError, OSError):
+                pass
         with self.store._connect() as connection:
             rows = connection.execute(
                 """
