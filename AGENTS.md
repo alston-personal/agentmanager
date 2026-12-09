@@ -39,6 +39,7 @@ The model-independent **Cognitive IR / zero-cost arbitrary model switching** lay
 - **Production runtime truth is node-authoritative.** For runtime parity/health claims, consume the runtime node's `agentos.execution-receipt/v1`. A ChatGPT/container sandbox DNS or HTTP probe must never override or substitute for Oracle/runtime-node evidence. DNS failure, local-service failure, source mismatch, and public HTTP failure must remain distinguishable in the receipt.
 - **Centralized `.env` / Secret Governance (`agent_core/env_store.py`).** 所有 AgentOS 模組與子專案嚴禁直接讀取、寫入或硬編路徑存取 `.env` 檔案；所有環境變數與密鑰查詢／寫入必須統一透過 `agent_core.env_store`（`get_env` / `get_env_many` / `set_env` / `delete_env` / `list_env_keys`）或跨語言 CLI `scripts/agentos_env.py` 執行。
 - **Real-Engine Demo / Trial Parity (展示與試用直連本體，嚴禁另造空殼).** 任何產品展示頁、線上試用（Trial）、Demo 或導購範例，必須直接呼叫被展示產品的真實核心引擎／程式碼路徑；嚴禁為了省事另寫簡化版平行實作（Shadow Demo）或由 LLM 腦補假輸出。若核心不支援唯讀／預覽模式，必須先擴充核心本身支援 `--dry-run` 或唯讀預覽介面。
+- **First Principles Execution Mandate (第一性原理執行律).** 所有 Agent 與繼承 `core.root`（`.agent/roles/base_role.md`）的角色，在處理非 trivial 任務時預設套用 `first-principles-executor`（`.agent/skills/first-principles-executor/SKILL.md`）與 `first-principles-problem-solving`（`.agent/skills/first-principles-problem-solving/SKILL.md`）：先釐清可量測成功定義與限制，再進行 MECE/WBS 拆解與方案選型，最後執行、獨立驗收並沉澱知識，嚴禁未拆解問題本質即零碎修補。
 
 ## Systemic Engineering First — High-Risk Change Preflight
 

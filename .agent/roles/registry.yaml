@@ -20,6 +20,9 @@ roles:
   - logic_data_separation
   - responsibility_resolution
   - executor_independence
+  skill_refs:
+  - first-principles-executor
+  - first-principles-problem-solving
   may:
   - read_global_rules
   - read_canonical_ir

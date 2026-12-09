@@ -104,6 +104,13 @@ class RoleRuntimeTest(unittest.TestCase):
                 verify_seal(fake_reg, fake_seal, raise_on_error=True)
             self.assertIn("物理防篡改攔截", str(ctx.exception))
 
+    def test_all_active_roles_inherit_first_principles_skills_from_root(self):
+        registry = RoleRegistry(REGISTRY)
+        for role_id in registry.ids():
+            contract = registry.resolve(role_id)
+            self.assertIn("first-principles-executor", contract.skill_refs, msg=f"{role_id} missing first-principles-executor")
+            self.assertIn("first-principles-problem-solving", contract.skill_refs, msg=f"{role_id} missing first-principles-problem-solving")
+
 
 if __name__ == "__main__":
     unittest.main()

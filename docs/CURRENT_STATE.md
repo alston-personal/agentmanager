@@ -1,3 +1,13 @@
+## 2026-12-09 — Base Role (`core.root`) First-Principles Skill Inheritance & Global Agent Mandate
+
+1. **Base Role & Registry Skill Inheritance (`.agent/roles/base_role.md`, `.agent/roles/registry.yaml`, `agent_core/role_runtime.py`)**:
+   - 於 `core.root` 新增 `skill_refs: [first-principles-executor, first-principles-problem-solving]`，並於 `EffectiveRoleContract` 與 `RoleRegistry.resolve()` 實作 `skill_refs` 繼承合併，使全系統所有 Active 角色自動繼承第一性原理拆解與執行技能。
+   - 更新 `.agent/roles/base_role.md` 元魂底線與 `AGENTS.md` 全域守則，並透過 `scripts/rhea_role_steward.py --seal` 完成瑞亞角色神殿重新封印。
+2. **Verification (`tests/test_role_runtime.py`)**:
+   - 新增 `test_all_active_roles_inherit_first_principles_skills_from_root`，驗證全數 Active 角色皆可透過 `RoleRegistry.resolve()` 繼承第一性原理技能。
+
+---
+
 ## 2026-12-09 — ONE Role Resolution, Cross-Role Chain Dispatch & Mio Threads High-Signal Reply Skill
 
 1. **ONE Role Resolution & Cross-Role Dispatch (`agent_core/role_dispatch.py`, `agent_core/distributed_gateway.py`)**:
