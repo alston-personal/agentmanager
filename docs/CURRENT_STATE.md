@@ -1,6 +1,14 @@
-<<<<<<< HEAD
-=======
-<<<<<<< HEAD
+## 2026-12-09 — Scheme B Phase 1: Unified Proactive Event Router & Sentinel Tick
+
+1. **Proactive Event Router (`agent_core/proactive_event_router.py`)**:
+   - 建立標準事件契約 `agentos.proactive-event/v1` 與路由回執 `agentos.proactive-routing-receipt/v1`，提供三級受控自主分流（`tier1_auto_remediate`、`tier2_role_dispatch`、`tier3_human_escalation`）、`dedupe_key` 6 小時防洗版冷卻帳本（`$AGENT_DATA_ROOT/runtime/proactive_event_ledger.json`）、Append-Only Atlas Inbox 投遞與 `--dry-run` 零副作用預覽。
+2. **Proactive Sentinel Tick (`scripts/proactive_sentinel_tick.py`)**:
+   - 串接 3 個既有核心守衛作為首批真實訊號源：Canonical IR Selector 一致性檢查（`antigravity_one_hook.build_injection`）、部署對帳守衛（`scripts/deploy_parity_guard.py`）與未合併分支守衛（`scripts/unmerged_branch_guard.py`）。
+3. **Verification (`tests/test_proactive_event_router.py`)**:
+   - 單元測試覆蓋三級分類、`--dry-run` 零副作用、冷卻去重與過期重送、Tier 1 處理器與錯誤隔離（4/4 PASS）。
+
+---
+
 ## 2026-12-09 — Reusable SaaS Billing, Credits Ledger & Gumroad Webhook Engine (`agent_core/saas_billing/`)
 
 1. **Multi-App SaaS Billing Store (`agent_core/saas_billing/store.py`)**:
@@ -10,10 +18,6 @@
    - 覆蓋建帳與跨月 Renew 保留加購點數、餘額不足攔截、序號兌換防重、Gumroad Webhook 冪等與跨 `app_id` 隔離（4/4 PASS）。
 
 ---
-
-=======
->>>>>>> origin/main
->>>>>>> origin/main
 ## 2026-12-09 — Base Role (`core.root`) First-Principles Skill Inheritance & Global Agent Mandate
 
 1. **Base Role & Registry Skill Inheritance (`.agent/roles/base_role.md`, `.agent/roles/registry.yaml`, `agent_core/role_runtime.py`)**:
