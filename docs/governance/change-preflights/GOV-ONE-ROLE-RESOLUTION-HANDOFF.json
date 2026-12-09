@@ -1,0 +1,49 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-ONE-ROLE-RESOLUTION-HANDOFF",
+  "goal": "為 ONE 補齊角色解析（Role Resolution）、跨角色任務鏈派發、交接回執（Handoff Receipt）與失敗可執行恢復途徑，讓 Web GPT 與外部呼叫端可直接指定角色而無需預知 project_id。",
+  "risk_tier": "medium",
+  "phase": "implementation",
+  "status": "in_progress",
+  "ready_for_implementation": true,
+  "review_status": "pending",
+  "reviewers": [],
+  "scope_inventory": [
+    "agent_core/role_dispatch.py（新增角色解析、跨角色任務鏈派發與交接回執核心）",
+    "agent_core/distributed_gateway.py（新增 /v1/roles/resolve、/v1/roles/dispatch-chain，並為 resolve_active_project 的 no_hint_match 補上可執行恢復途徑）",
+    ".agent/skills/mio_threads_high_signal_reply/SKILL.md（Hermes 研究成果封裝為澪的持久 Skill）",
+    "tests/test_role_dispatch.py 與 docs/CURRENT_STATE.md"
+  ],
+  "existing_capabilities": [
+    "沿用 .agent/roles/registry.yaml 作為角色定義來源",
+    "沿用 DistributedControlPlane.submit_ir 作為底層 Canonical IR 任務入帳",
+    "沿用 Principal.allows_project 進行專案範圍權限檢查"
+  ],
+  "authority_map": [
+    "角色解析為唯讀查詢，不得洩漏 Principal 權限外之敏感資訊",
+    "跨角色派發仍受既有 Principal 與受保護分支規則約束，不授予任何合併或正式部署權限"
+  ],
+  "failure_modes": [
+    "呼叫端傳入中文或俗稱角色名（如 澪、澪的經紀人、赫密士）無法對應 registry.yaml",
+    "resolve_active_project 查無 project_id 時僅回傳 no_hint_match 導致工作流停滯",
+    "跨角色交接缺乏結構化 Handoff Receipt 導致無法追蹤任務鏈與 Growth Proof"
+  ],
+  "implementation_plan": [
+    "建立 agent_core/role_dispatch.py，整合 .agent/roles/registry.yaml 與中英文角色別名及預設專案／能力映射",
+    "於 DistributedGatewayService 掛載 resolve_role、dispatch_role_chain 與 /v1/roles/* HTTP 端點",
+    "於 resolve_active_project 的 no_hint_match 回應附帶 recovery_actions（偵測角色提示並引導改用 /v1/roles/resolve）",
+    "封裝 mio_threads_high_signal_reply Skill 並產生 Hermes -> Mio Manager 交接回執與改變前後差異紀錄"
+  ],
+  "verification_plan": [
+    "單元測試驗證 Hermes/赫密士、Mio/澪、Mio Manager/澪的經紀人 解析與未知角色恢復途徑",
+    "單元測試驗證 resolve_active_project 在 no_hint_match 時提供角色恢復建議",
+    "單元測試驗證 Hermes -> Mio Manager -> Mio 任務鏈派發與 Handoff Receipt 產出",
+    "執行 scripts/documentation_reality_guard.py --worktree 確認文檔同步"
+  ],
+  "rollback_plan": [
+    "本變更位於獨立 feature branch，未動及受保護分支 main；回退僅需切回 main 或 revert 此分支提交"
+  ],
+  "unknowns": [
+    "獨立部署於 Oracle 的 ChatGPT MCP Adapter 需於後續部署步驟同步暴露 one_resolve_role 與 one_dispatch_chain 工具"
+  ]
+}

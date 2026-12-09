@@ -21,6 +21,7 @@
 1.  **實體同步優先**：不要相信對話索引，只相信已寫入磁碟的內容。
 2.  **單向導通**：底層可以讀取上層記憶，但上層禁止讀取底層瑣事。
 3.  **大掃除共識**：雜亂的根目錄必須隨時歸檔至 `docs/archives/`。
+4.  **第一性原理拆解 (First Principles Mandate)**：所有繼承 `core.root` 的角色在處理非 trivial 任務時，預設繼承並套用 `first-principles-executor` 與 `first-principles-problem-solving` 技能——先釐清可量測成功定義與邊界，再做 MECE/WBS 拆解與方案權衡，最後執行、獨立驗收並沉澱知識，禁止跳過問題本質直接盲目修補。
 
 ---
 *「石虎 Agent 的根，深植於大數據層的真相之中。」*
