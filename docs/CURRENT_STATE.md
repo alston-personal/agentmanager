@@ -1,3 +1,15 @@
+## 2026-12-09 — Scheme B Phase 2: Systemd Failed-Service Probe, Telegram Tier-3 Escalation & Timer
+
+1. **Expanded Sentinel Probes & Telegram Escalation (`scripts/proactive_sentinel_tick.py`)**:
+   - 新增 `probe_failed_systemd_services()` 偵測 Oracle user systemd 失敗服務（過濾 `not-found` 幽靈單元，分流至 `tier2_role_dispatch`）。
+   - 新增 `--notify-telegram` 與 `notify_telegram_escalations()`，透過 `agent_core.env_store.get_env_many` 讀取 Oracle Telegram 憑證，僅針對通過 6 小時冷卻的新增 `tier3_human_escalation` 事件發送精簡拍板推播（`--dry-run` 嚴格不發送）。
+2. **Oracle 常駐排程 (`agentos-proactive-sentinel.timer`)**:
+   - 掛載 user systemd timer 每 30 分鐘自動執行一次主動哨兵巡檢。
+3. **Verification (`tests/test_proactive_event_router.py`)**:
+   - 補齊 Telegram 推播 `--dry-run` 攔截測試（5/5 PASS）。
+
+---
+
 ## 2026-12-09 — Scheme B Phase 1: Unified Proactive Event Router & Sentinel Tick
 
 1. **Proactive Event Router (`agent_core/proactive_event_router.py`)**:
