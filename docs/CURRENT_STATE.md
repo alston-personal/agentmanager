@@ -1,3 +1,14 @@
+## 2026-12-09 — Local Systemd Deploy Parity Guard & Safe Realm 409 Reason Code
+
+1. **Local Systemd Parity Audit (`scripts/deploy_parity_guard.py`)**:
+   - 新增 `audit_local_systemd_units()` 與 `--check-local-systemd` 旗標，掃描 `~/.config/systemd/user/agentos-*.service`（含 drop-in），自動抓出仍指向舊目錄（`agentos-distributed`）或寫死過期 release SHA 的本機服務，杜絕「遠端 OTA 升級但本機服務版本分裂」盲區。
+2. **Safe 409 Diagnostic Reason Code (`agent_core/realm_server.py`)**:
+   - 於 `/v1/controller/continuation/active` 的 `409 ONE_IR_HEAD_UNRESOLVED` 回應補上不洩漏路徑與私有內容的 `reason_code`（僅回傳例外類別名稱），加速定位 `agentos-chatgpt-continuation-projection.service` 的 409 根因。
+3. **Verification (`tests/test_systemd_parity_and_409_reason.py`)**:
+   - 單元測試覆蓋舊目錄與寫死舊版 SHA 偵測（PASS）。
+
+---
+
 ## 2026-12-09 — P1 ONE_ACTIVE_CONTINUATION Generation Parity (`agent_core/project_state.py`, `agent_core/distributed_gateway.py`)
 
 1. **Authoritative ONE_ACTIVE_CONTINUATION Precedence**:

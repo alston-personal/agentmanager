@@ -1162,9 +1162,9 @@ class RealmRequestHandler(BaseHTTPRequestHandler):
                             'resolution': resolution,
                             'credential_exposed': False,
                         })
-                except Exception:
-                    # No paths, private IR or resolver exception text on failure.
-                    self._send(409, {'ok': False, 'error': 'ONE_IR_HEAD_UNRESOLVED'})
+                except Exception as exc:
+                    # No paths, private IR or resolver exception text on failure; expose class name only.
+                    self._send(409, {'ok': False, 'error': 'ONE_IR_HEAD_UNRESOLVED', 'reason_code': type(exc).__name__})
                 return
             if parsed.path == '/v1/controller/nodes':
                 self._authorize_controller()
