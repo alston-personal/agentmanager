@@ -16,6 +16,7 @@ import argparse
 import json
 import os
 import random
+import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -25,12 +26,68 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 AGENT_DATA_ROOT = Path(os.environ.get("AGENT_DATA_ROOT") or "/home/ubuntu/agent-data")
 DEFAULT_LIFE_STATE = AGENT_DATA_ROOT / "runtime/persona/sunlake-milkcat/life_state.json"
 DEFAULT_DRAFTS_DIR = AGENT_DATA_ROOT / "personas/sunlake-milkcat/drafts"
+PUBLISH_SCRIPT = PROJECT_ROOT / "scripts/publish_galaxy_threads_day1_user.sh"
 LOCAL_TZ = ZoneInfo("Asia/Taipei")
 
 MIN_ENERGY_FOR_IMAGE_POST = 25.0
 MIN_COOLDOWN_HOURS = 18.0
+MIN_REAL_IMAGE_BYTES = 100_000
 AWAKE_START_HOUR = 8
 AWAKE_END_HOUR = 22
+
+
+def find_approved_draft_for_publish(drafts_dir: Path) -> Path | None:
+    """Finds the newest human-approved draft ready for Mio's rhythm-driven publish."""
+    if not drafts_dir.is_dir():
+        return None
+    for p in sorted(drafts_dir.glob("mio-post-*.json"), key=lambda x: x.stat().st_mtime, reverse=True):
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if data.get("status") != "approved_for_rhythm_publish":
+            continue
+        img = Path(str(data.get("image_path") or ""))
+        txt = p.with_suffix(".txt")
+        if txt.is_file() and img.is_file() and img.stat().st_size >= MIN_REAL_IMAGE_BYTES:
+            return p
+    return None
+
+
+def publish_approved_draft(draft_json_path: Path, publish_script: Path = PUBLISH_SCRIPT) -> dict[str, Any]:
+    """Publishes a human-approved paired .txt + .json draft via the governed Threads publisher."""
+    data = json.loads(draft_json_path.read_text(encoding="utf-8"))
+    if data.get("status") != "approved_for_rhythm_publish":
+        return {"ok": False, "error_code": "DRAFT_NOT_APPROVED"}
+    txt_path = draft_json_path.with_suffix(".txt")
+    if not txt_path.is_file():
+        return {"ok": False, "error_code": "DRAFT_TEXT_MISSING"}
+
+    env = os.environ.copy()
+    env["AGENTOS_REQUIRE_IMAGE"] = "1"
+    env["AGENTOS_POST_TEXT_FILE"] = str(txt_path)
+    env["AGENTOS_POST_IMAGE_SPEC"] = str(draft_json_path)
+
+    proc = subprocess.run(
+        ["bash", str(publish_script)],
+        cwd=str(PROJECT_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    if proc.returncode == 0:
+        data["status"] = "published"
+        data["published_at"] = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        data["publish_stdout_tail"] = (proc.stdout or "")[-500:]
+        draft_json_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return {"ok": True, "status": "published", "draft_json": str(draft_json_path)}
+    return {
+        "ok": False,
+        "error_code": "PUBLISH_FAILED",
+        "returncode": proc.returncode,
+        "stderr_tail": (proc.stderr or proc.stdout or "")[-500:],
+    }
 
 
 def _latest_draft_mtime(drafts_dir: Path) -> datetime | None:
@@ -116,6 +173,7 @@ def main() -> int:
     parser.add_argument("--drafts-dir", type=Path, default=DEFAULT_DRAFTS_DIR)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--generate-image", action="store_true", help="Also run Gemini Web image gen when triggered.")
+    parser.add_argument("--publish-approved", action="store_true", help="Publish an approved_for_rhythm_publish draft when triggered.")
     args = parser.parse_args()
 
     life_state = {}
@@ -123,19 +181,24 @@ def main() -> int:
         life_state = json.loads(args.life_state.read_text(encoding="utf-8"))
 
     now_utc = datetime.now(timezone.utc)
-    last_draft = _latest_draft_mtime(args.drafts_dir)
+    approved_draft = find_approved_draft_for_publish(args.drafts_dir) if args.publish_approved else None
+    # When a human-approved draft is waiting, skip the 18h draft-creation cooldown so Mio can choose when to publish it today
+    last_draft = None if approved_draft is not None else _latest_draft_mtime(args.drafts_dir)
     decision = evaluate_rhythm_trigger(life_state=life_state, now_utc=now_utc, last_draft_utc=last_draft)
 
     result: dict[str, Any] = {"ok": True, "dry_run": args.dry_run, "decision": decision}
     if decision["should_trigger"] and not args.dry_run:
-        from scripts.mio_morning_image_draft_user import generate_morning_image_draft
+        if approved_draft is not None:
+            result["publish"] = publish_approved_draft(approved_draft)
+        else:
+            from scripts.mio_morning_image_draft_user import generate_morning_image_draft
 
-        draft = generate_morning_image_draft(output_dir=args.drafts_dir, dry_run=False)
-        result["draft"] = draft
-        if args.generate_image and draft.get("ok") and draft.get("json_path"):
-            from scripts.mio_gemini_web_image_gen import fulfill_draft_json
+            draft = generate_morning_image_draft(output_dir=args.drafts_dir, dry_run=False)
+            result["draft"] = draft
+            if args.generate_image and draft.get("ok") and draft.get("json_path"):
+                from scripts.mio_gemini_web_image_gen import fulfill_draft_json
 
-            result["image_gen"] = fulfill_draft_json(Path(draft["json_path"]), timeout_seconds=90)
+                result["image_gen"] = fulfill_draft_json(Path(draft["json_path"]), timeout_seconds=90)
 
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0

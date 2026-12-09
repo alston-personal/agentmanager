@@ -156,7 +156,8 @@
    - **永久特徵 vs. 暫時性狀態分層 (`$AGENT_DATA_ROOT/personas/sunlake-milkcat/visual_state.json`)**：區分鎖定之永久臉部基準（`reference_pack.json` + `require_reference_image_conditioning: true`）與隨時間演進之暫時性狀態（髮型、體態／胖瘦、依月份自動偵測季節並優先匹配衣櫃 `wardrobe/catalog.json` 季節單品、配件與神情）。
    - **Gemini Web 帶參考圖生圖執行器 (`scripts/mio_gemini_web_image_gen.py`)**：透過 Oracle 常駐 Chromium CDP (`127.0.0.1:9222`) 上傳基準參考圖與當日 `generation_prompt`（強制約束右眼下淡小痣與過胸空氣瀏海長髮），明確點擊傳送按鈕並透過 `page.on("response")` 攔截無浮層高畫質原圖（排除基準圖回傳）驗證 `>= 100 KB` 後自動回寫草稿為 `ready_for_review`（Fail-Closed，絕不回退舊圖）；內建 `cleanup_idle_cdp_tabs()`（`--cleanup-only`）與逐步驟追蹤日誌，防止閒置 `about:blank`/`example.com` 分頁洩漏拖垮 CDP。
    - **Gemini Web 帶參考圖生圖執行器 (`scripts/mio_gemini_web_image_gen.py`)**：透過 Oracle 常駐 Chromium CDP (`127.0.0.1:9222`) 上傳基準參考圖與當日 `generation_prompt`，下載並驗證 `>= 100 KB` 新圖後自動回寫草稿為 `ready_for_review`（Fail-Closed，絕不回退舊圖）；內建 `cleanup_idle_cdp_tabs()`（`--cleanup-only`）與逐步驟追蹤日誌，防止閒置 `about:blank`/`example.com` 分頁洩漏拖垮 CDP。
-   - **作息與精力驅動觸發器 (`scripts/mio_rhythm_image_post_trigger.py`)**：取代固定時間打卡排程，依澪的 `life_state.json` 清醒時段（台北 08:00–22:59）、精力門檻（`>= 25.0`）、冷卻期（`>= 18h`）與自然靈感機率自主決定何時產出帶圖貼文草稿。
+   - **作息與精力驅動觸發器 (`scripts/mio_rhythm_image_post_trigger.py`)**：取代固定時間打卡排程，依澪的 `life_state.json` 清醒時段（台北 08:00–22:59）、精力門檻（`>= 25.0`）、冷卻期（`>= 18h`）與自然靈感機率自主決定何時產出帶圖貼文草稿，並支援 `--publish-approved` 於作息觸發時自動發布已獲人類核准（`approved_for_rhythm_publish`）之草稿。
+   - **if-tv-station 影片能力橋接 (`scripts/mio_iftv_video_bridge.py`)**：直連 `/home/ubuntu/if-tv-station/src/lib/google_flow_provider.py`（無空殼模擬），讓澪有需要時可產出帶影片的貼文草稿（未經授權不自動發布）。
    - **單元測試與實機驗證 (`tests/test_mio_morning_intel_image_draft.py`, `tests/test_mio_rhythm_image_post_trigger.py`)**：
    - 驗證晨讀外部情報匯入、關鍵字圖片素材匹配與成對帶圖草稿產出。
 
