@@ -189,8 +189,27 @@ def generate_image_via_gemini_web(
             _trace("prompt_submit")
             editor.click()
             editor.fill(instruction)
-            page.wait_for_timeout(600)
-            editor.press("Enter")
+            page.wait_for_timeout(800)
+            sent_via_btn = False
+            for sel in (
+                'button[aria-label*="Send"]',
+                'button[aria-label*="傳送"]',
+                'button[aria-label*="Submit"]',
+                'button.send-button',
+                'button[data-test-id="send-button"]',
+            ):
+                btn = page.locator(sel).first
+                if btn.count() > 0 and btn.is_visible():
+                    try:
+                        btn.click(timeout=3000)
+                        sent_via_btn = True
+                        _trace("prompt_sent_btn", sel)
+                        break
+                    except Exception:
+                        pass
+            if not sent_via_btn:
+                editor.press("Enter")
+                _trace("prompt_sent_enter")
 
             # 3. Wait for newly generated high-res image
             _trace("wait_img", f"timeout={timeout_seconds}s")
@@ -205,10 +224,17 @@ def generate_image_via_gemini_web(
                             continue
                         dims = im.evaluate("(el) => ({w: el.naturalWidth || 0, h: el.naturalHeight || 0})")
                         if dims.get("w", 0) >= 512 and dims.get("h", 0) >= 512:
-                            raw_bytes = _extract_image_bytes(page, im)
+                            raw_bytes = b""
+                            try:
+                                raw_bytes = _extract_image_bytes(page, im)
+                            except Exception as fe:
+                                _trace("fetch_fallback_screenshot", str(fe)[:80])
+                            if len(raw_bytes) < MIN_REAL_IMAGE_BYTES:
+                                raw_bytes = im.screenshot(type="png")
                             if len(raw_bytes) >= MIN_REAL_IMAGE_BYTES:
                                 output_path.parent.mkdir(parents=True, exist_ok=True)
                                 output_path.write_bytes(raw_bytes)
+                                _trace("img_saved", f"bytes={len(raw_bytes)} {dims['w']}x{dims['h']}")
                                 return {
                                     "ok": True,
                                     "provider": "gemini-web-cdp",
@@ -220,6 +246,17 @@ def generate_image_via_gemini_web(
                     except Exception:
                         continue
 
+            # Diagnostic summary on timeout
+            try:
+                new_dims = []
+                for im in page.locator("img").all():
+                    src = im.get_attribute("src") or ""
+                    if src and src not in before_srcs:
+                        d = im.evaluate("(el) => ({w: el.naturalWidth || 0, h: el.naturalHeight || 0})")
+                        new_dims.append(f"{d.get('w')}x{d.get('h')}")
+                _trace("timeout_diag", f"new_imgs={new_dims[:6]}")
+            except Exception:
+                pass
             return {"ok": False, "error_code": "GEMINI_WEB_IMAGE_TIMEOUT", "url": page.url}
         finally:
             try:
