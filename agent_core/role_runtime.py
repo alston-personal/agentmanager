@@ -20,6 +20,7 @@ class EffectiveRoleContract:
     must_obey: list[str] = field(default_factory=list)
     may: list[str] = field(default_factory=list)
     must_not: list[str] = field(default_factory=list)
+    skill_refs: list[str] = field(default_factory=list)
     capabilities: list[str] = field(default_factory=list)
     outputs: list[str] = field(default_factory=list)
     upstream_roles: list[str] = field(default_factory=list)
@@ -127,6 +128,7 @@ class RoleRegistry:
             must_obey=merged_list("must_obey"),
             may=merged_list("may"),
             must_not=merged_list("must_not"),
+            skill_refs=merged_list("skill_refs"),
             capabilities=merged_list("capabilities"),
             outputs=merged_list("outputs"),
             upstream_roles=[str(value) for value in (role.get("upstream_roles", []) or [])],
