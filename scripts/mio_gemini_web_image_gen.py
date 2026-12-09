@@ -19,13 +19,54 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import sys
 import time
+import urllib.request
 from pathlib import Path
 from typing import Any
 
 MIN_REAL_IMAGE_BYTES = 100_000
 DEFAULT_CDP_URL = "http://127.0.0.1:9222"
 GEMINI_APP_URL = "https://gemini.google.com/app"
+IDLE_TAB_PREFIXES = ("about:blank", "https://example.com", "http://example.com", "")
+
+
+def _trace(step: str, detail: str = "") -> None:
+    msg = f"[mio_gemini_web_image_gen] step={step}"
+    if detail:
+        msg += f" {detail}"
+    sys.stderr.write(msg + "\n")
+    sys.stderr.flush()
+
+
+def cleanup_idle_cdp_tabs(cdp_url: str = DEFAULT_CDP_URL, keep_at_least: int = 1) -> int:
+    """Closes leaked about:blank / example.com tabs via CDP HTTP API without restarting Chrome."""
+    try:
+        raw = urllib.request.urlopen(f"{cdp_url.rstrip('/')}/json/list", timeout=5).read()
+        tabs = json.loads(raw)
+    except Exception as e:
+        _trace("cleanup_warn", str(e))
+        return 0
+    pages = [t for t in tabs if t.get("type") == "page"]
+    if len(pages) <= keep_at_least:
+        return 0
+    closed = 0
+    remaining = len(pages)
+    for t in pages:
+        if remaining <= keep_at_least:
+            break
+        url = str(t.get("url") or "").strip()
+        tid = str(t.get("id") or "").strip()
+        if tid and (url in ("", "about:blank") or url.startswith(("https://example.com", "http://example.com"))):
+            try:
+                urllib.request.urlopen(f"{cdp_url.rstrip('/')}/json/close/{tid}", timeout=2).read()
+                closed += 1
+                remaining -= 1
+            except Exception:
+                pass
+    if closed:
+        _trace("cleanup_idle_tabs", f"closed={closed} remaining={remaining}")
+    return closed
 
 
 def build_reference_conditioned_instruction(prompt: str) -> str:
@@ -72,15 +113,20 @@ def generate_image_via_gemini_web(
 
     from playwright.sync_api import sync_playwright
 
+    cleanup_idle_cdp_tabs(cdp_url=cdp_url)
     instruction = build_reference_conditioned_instruction(prompt)
     page = None
     with sync_playwright() as p:
-        browser = p.chromium.connect_over_cdp(cdp_url)
+        _trace("connect", cdp_url)
+        browser = p.chromium.connect_over_cdp(cdp_url, timeout=15_000)
         context = browser.contexts[0] if browser.contexts else browser.new_context()
+        _trace("new_page")
         page = context.new_page()
         try:
+            _trace("goto", GEMINI_APP_URL)
             page.goto(GEMINI_APP_URL, wait_until="domcontentloaded", timeout=30_000)
             page.wait_for_timeout(3000)
+            _trace("loaded", page.url)
             if "accounts.google.com" in page.url:
                 return {"ok": False, "error_code": "GEMINI_WEB_LOGIN_REQUIRED", "url": page.url}
 
@@ -95,6 +141,7 @@ def generate_image_via_gemini_web(
                     pass
 
             # 1. Upload canonical reference image
+            _trace("upload_locate")
             file_input = page.locator('input[type="file"]').first
             if file_input.count() == 0:
                 # Try clicking upload / '+' button to reveal file input
@@ -115,12 +162,15 @@ def generate_image_via_gemini_web(
                 file_input = page.locator('input[type="file"]').first
 
             if file_input.count() == 0:
+                _trace("upload_missing", page.url)
                 return {"ok": False, "error_code": "GEMINI_WEB_FILE_INPUT_NOT_FOUND", "url": page.url}
 
+            _trace("upload_set_files", str(reference_image))
             file_input.set_input_files(str(reference_image))
             page.wait_for_timeout(2500)
 
             # 2. Fill prompt in Gemini Web editor
+            _trace("prompt_locate")
             editor = None
             for sel in (
                 'div.ql-editor[contenteditable="true"]',
@@ -133,14 +183,17 @@ def generate_image_via_gemini_web(
                     editor = loc
                     break
             if editor is None:
+                _trace("prompt_missing", page.url)
                 return {"ok": False, "error_code": "GEMINI_WEB_PROMPT_BOX_NOT_FOUND", "url": page.url}
 
+            _trace("prompt_submit")
             editor.click()
             editor.fill(instruction)
             page.wait_for_timeout(600)
             editor.press("Enter")
 
             # 3. Wait for newly generated high-res image
+            _trace("wait_img", f"timeout={timeout_seconds}s")
             deadline = time.time() + timeout_seconds
             while time.time() < deadline:
                 page.wait_for_timeout(3000)
@@ -208,7 +261,13 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--cdp-url", type=str, default=DEFAULT_CDP_URL)
     parser.add_argument("--timeout", type=int, default=120)
+    parser.add_argument("--cleanup-only", action="store_true", help="Only close leaked idle CDP tabs and exit.")
     args = parser.parse_args()
+
+    if args.cleanup_only:
+        closed = cleanup_idle_cdp_tabs(cdp_url=args.cdp_url)
+        print(json.dumps({"ok": True, "closed_idle_tabs": closed}, ensure_ascii=False))
+        return 0
 
     if args.draft_json:
         result = fulfill_draft_json(args.draft_json, cdp_url=args.cdp_url, timeout_seconds=args.timeout)
