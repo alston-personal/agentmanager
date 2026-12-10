@@ -1,0 +1,52 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-20261210-SECURITY-P0-CI-BASELINE",
+  "goal": "補齊 AgentOS 核心倉庫 P0 資安防線：啟用 GitHub Dependabot 與每週／PR CI 依賴漏洞（pip-audit）及密鑰外洩（detect-secrets）掃描。",
+  "risk_tier": "high",
+  "phase": "implementation",
+  "status": "in-progress",
+  "ready_for_implementation": true,
+  "review_status": "reviewed",
+  "reviewers": [
+    "alston",
+    "sector.claw"
+  ],
+  "evidence_refs": [
+    ".github/dependabot.yml",
+    ".github/workflows/security-audit.yml",
+    "docs/CURRENT_STATE.md"
+  ],
+  "scope_inventory": [
+    ".github/dependabot.yml（新增每週 pip 與 github-actions 安全更新追蹤）",
+    ".github/workflows/security-audit.yml（新增最小權限 contents: read 之 pip-audit 與 detect-secrets CI 掃描）",
+    "docs/CURRENT_STATE.md（同步記錄 P0 資安基線）"
+  ],
+  "existing_capabilities": [
+    "沿用 GitHub Actions ubuntu-latest 標準執行環境，不影響自託管 Runner 資源",
+    "沿用專案既有 requirements.txt 與 Documentation Reality Guard"
+  ],
+  "authority_map": [
+    "Workflow 嚴格限制 permissions: contents: read，無任何寫入、合併或部署權限",
+    "Dependabot 僅建立更新 PR，仍受受保護分支規則與人類核准約束"
+  ],
+  "failure_modes": [
+    "Organization repo 使用 gitleaks-action 會因缺少付費 GITLEAKS_LICENSE 失敗，故改採開源免費之 detect-secrets CLI"
+  ],
+  "unknowns": [
+    "後續若有新增 Node/TypeScript 套件專案，將於第二階段擴充 npm audit 與跨專案掃描排程"
+  ],
+  "implementation_plan": [
+    "新增 .github/dependabot.yml 監控 pip 與 github-actions",
+    "新增 .github/workflows/security-audit.yml 執行 pip-audit 與 detect-secrets-hook",
+    "同步更新 docs/CURRENT_STATE.md 並通過所有治理守衛"
+  ],
+  "verification_plan": [
+    "YAML 語法檢查 PASS",
+    "scripts/documentation_reality_guard.py --staged PASS",
+    "scripts/systemic_engineering_preflight.py --base origin/main PASS",
+    "GitHub Actions 全部檢查綠燈 PASS"
+  ],
+  "rollback_plan": [
+    "直接 revert 本次 PR 提交即可完全恢復原狀，無外部狀態或資料遷移副作用"
+  ]
+}
