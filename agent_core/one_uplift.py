@@ -1,3 +1,4 @@
+# agentos: standalone - AgentOS ONE 能力提升評估合約庫
 from __future__ import annotations
 
 from dataclasses import dataclass

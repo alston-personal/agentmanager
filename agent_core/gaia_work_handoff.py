@@ -1,3 +1,4 @@
+# agentos: standalone - Gaia 至 Completion Controller 工作交接合約庫
 """Gaia -> existing Completion Controller handoff, with explicit admission boundary.
 
 A reviewed idea is NOT authorized executable work. Build a typed proposal

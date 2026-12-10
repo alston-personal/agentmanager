@@ -1,3 +1,4 @@
+# agentos: standalone - 數位員工最小可運作性驗收閘門庫
 """Reusable minimum-operability gate for all new durable AgentOS Employees.
 
 This is a read-only acceptance evaluator, not a scheduler or a synthetic receipt.

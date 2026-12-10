@@ -1,3 +1,4 @@
+# agentos: standalone - 統一 AI 模型呼叫入口庫（供跨專案與腳本按需引用）
 """
 agent_core/ai_client.py
 =======================

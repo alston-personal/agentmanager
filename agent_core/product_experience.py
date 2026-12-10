@@ -1,3 +1,4 @@
+# agentos: standalone - 產品體驗與回饋紀錄合約庫
 from __future__ import annotations
 
 import json

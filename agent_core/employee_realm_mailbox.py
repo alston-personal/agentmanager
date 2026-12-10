@@ -1,3 +1,4 @@
+# agentos: standalone - 數位員工 Realm 信箱合約與持久化庫
 from __future__ import annotations
 
 import hashlib

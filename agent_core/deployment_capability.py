@@ -1,3 +1,4 @@
+# agentos: standalone - 部署能力決策與回執合約庫（v1）
 """Governed deployment Capability contract v1 for existing AgentOS execution lanes.
 
 This module is a fail-closed *decision and receipt projection*, NOT a new
