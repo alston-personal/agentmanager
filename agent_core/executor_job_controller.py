@@ -1,3 +1,4 @@
+# agentos: standalone - Executor 任務控制器 CLI
 """Controller-side routing boundary for bounded asynchronous executor jobs.
 
 Core deliberately knows nothing about Oracle spool paths, Linux users, or

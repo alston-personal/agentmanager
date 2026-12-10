@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# agentos: standalone - 跨節點月報協調器 CLI
 """Oracle Monthly Report Coordinator (capability://governance.report.monthly).
 
 Architecture:

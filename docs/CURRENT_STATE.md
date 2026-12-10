@@ -1,3 +1,11 @@
+## 2026-12-10 — WBS-3 Phase 2: Mark 6 Standalone Coordinator/CLI Modules in `agent_core`
+
+1. **Standalone Declaration Convergence (`agent_core/`)**:
+   - 為 6 個獨立 CLI／協調器模組補上 `# agentos: standalone` 標記：`bounty_pdca_wake.py`、`bounty_probe_executor.py`、`executor_job_controller.py`、`monthly_report_coordinator.py`、`release_claim_coordinator.py`、`paw_clone_pool.py`。
+   - `scripts/wiring_guard.py --all` 全量未接線模組數由 `19` 降至 `13`。
+
+---
+
 ## 2026-12-10 — Adopt Legacy `agentos-distributed` MCP, Node & Provider Bridge Services into `main`
 
 1. **Retire `/home/ubuntu/agentos-distributed` Split (`scripts/agentos_mcp_server.py`, `scripts/agentos_node_daemon.py`, `scripts/provider_bridge.py`, `agentos_node/mcp_read_tools.py`)**:

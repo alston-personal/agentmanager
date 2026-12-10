@@ -1,3 +1,4 @@
+# agentos: standalone - Bounty PDCA 喚醒協調器 CLI
 """One bounded Bounty PDCA wake using an existing leased Control Plane task.
 
 This adapter is invoked by the existing worker; it does NOT spawn a daemon,
