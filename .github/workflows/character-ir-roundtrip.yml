@@ -76,7 +76,7 @@ jobs:
           PY
 
       - name: Upload round-trip evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: character-ir-roundtrip-v01-real-person
           path: benchmark-artifacts/character-roundtrip/

@@ -62,7 +62,7 @@ jobs:
           print('model2ir_real_glb_container_preservation=PASS')
           PY
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: model2ir-reversible-glb-v09
           path: /tmp/model2ir-glb-v09/

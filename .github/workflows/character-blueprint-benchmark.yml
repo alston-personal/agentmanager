@@ -84,7 +84,7 @@ jobs:
           echo 'character_blueprint_benchmark_baseline=PASS'
 
       - name: Upload benchmark evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: character-blueprint-benchmark-real-person-fullbody-v05
           path: benchmark-artifacts/character-blueprint/real-person-fullbody/v0.5/

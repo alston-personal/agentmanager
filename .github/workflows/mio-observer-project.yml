@@ -71,7 +71,7 @@ jobs:
           PY
 
       - name: Upload public projection
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mio-observer-public
           path: mio-observer-public.json
@@ -79,7 +79,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload owner projection
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mio-observer-owner
           path: mio-observer-owner.json

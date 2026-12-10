@@ -126,7 +126,7 @@ jobs:
           print('image2ir_teacher_loop_family_gate=PASS',json.dumps({'average':round(avg,4),'worst':round(worst,4),'cases':len(cases)}))
           PY
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: image2ir-teacher-loop-v01
           path: /tmp/image2ir-loop/

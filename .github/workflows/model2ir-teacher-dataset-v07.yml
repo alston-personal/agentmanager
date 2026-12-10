@@ -78,7 +78,7 @@ jobs:
           print('model2ir_teacher_dataset=PASS')
           PY
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: model2ir-teacher-dataset-v07
           path: /tmp/model2ir-teacher-v07/

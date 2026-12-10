@@ -142,7 +142,7 @@ jobs:
 
       - name: Upload sanitized parity receipt
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: layoutlib-production-parity-command-${{ github.run_id }}
           path: ${{ runner.temp }}/layoutlib-parity-receipt.json

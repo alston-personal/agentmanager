@@ -67,7 +67,7 @@ jobs:
           PY
 
       - name: Upload reconciliation evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: character-ir-reconciliation-v01
           path: benchmark-artifacts/character-ir-reconciliation/

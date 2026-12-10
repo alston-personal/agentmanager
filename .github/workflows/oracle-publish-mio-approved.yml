@@ -126,7 +126,7 @@ jobs:
           PY
       - name: Upload scheduler receipt
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mio-approved-receipt-${{ github.run_id }}
           path: ${{ runner.temp }}/mio-approved-roundtrip.txt

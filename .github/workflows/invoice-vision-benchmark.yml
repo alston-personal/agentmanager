@@ -32,7 +32,7 @@ jobs:
           python3 scripts/invoice_vision_benchmark.py \
             --manifest benchmarks/invoice_handwriting/public_cases.json \
             --out /tmp/invoice-vision-benchmark.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: invoice-vision-benchmark
@@ -60,7 +60,7 @@ jobs:
           /tmp/invoice-rapidocr-venv/bin/python scripts/invoice_rapidocr_benchmark.py \
             --manifest benchmarks/invoice_handwriting/public_cases.json \
             --out /tmp/invoice-rapidocr-benchmark.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: invoice-rapidocr-benchmark
@@ -89,7 +89,7 @@ jobs:
             --manifest benchmarks/invoice_handwriting/public_cases.json \
             --model-size medium \
             --out /tmp/invoice-rapidocr-medium-benchmark.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: invoice-rapidocr-medium-benchmark
