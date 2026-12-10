@@ -141,7 +141,7 @@ jobs:
       contents: read
     steps:
       - name: Publish source-pinned deployment result to original #2198
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           DEPLOY_RESULT: ${{ needs.deploy.result }}
           ADMIN_CONFIGURED: ${{ needs.deploy.outputs.admin_configured }}
