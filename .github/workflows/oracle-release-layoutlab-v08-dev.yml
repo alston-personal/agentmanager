@@ -33,7 +33,7 @@ jobs:
           [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'candidate_sha must be a full 40-char lowercase hex SHA' >&2; exit 2; }
           python scripts/check_project_release_lane.py --project layoutlib --action poc_deploy --target-branch develop
       - name: Start SSH agent
-        uses: webfactory/ssh-agent@v0.9.0
+        uses: webfactory/ssh-agent@v0.10.0
         with:
           ssh-private-key: ${{ secrets.AGENTOS_DEPLOY_SSH_KEY || secrets.N8N_DEPLOY_SSH_KEY }}
       - name: Deploy pinned LayoutLib develop candidate
