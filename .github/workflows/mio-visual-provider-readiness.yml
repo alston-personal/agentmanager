@@ -24,6 +24,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Distinguish session health from image-review capability
         run: python3 scripts/check_mio_visual_provider_readiness.py

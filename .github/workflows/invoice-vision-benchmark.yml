@@ -24,7 +24,7 @@ jobs:
       GEMINI_INVOICE_MODEL: gemini-3.8-flash
       GEMINI_INVOICE_FALLBACK_MODELS: gemini-3.7-flash,gemini-3.5-flash-lite
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Run public handwritten invoice benchmark
         shell: bash
         run: |
@@ -45,7 +45,7 @@ jobs:
     runs-on: [self-hosted, Linux, ARM64, oracle]
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install RapidOCR CPU stack
         shell: bash
         run: |
@@ -73,7 +73,7 @@ jobs:
     runs-on: [self-hosted, Linux, ARM64, oracle]
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install RapidOCR CPU stack
         shell: bash
         run: |

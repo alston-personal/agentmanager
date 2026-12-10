@@ -15,7 +15,7 @@ jobs:
   contract:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Verify worker syntax and V5 contracts
         shell: bash
         run: |

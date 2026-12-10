@@ -21,7 +21,7 @@ jobs:
       SERVICE_SHA: fbcf3cb1ece1bf7b2d928634cf4afd3901cf894b
       SOURCE_URL: https://www.threads.com/share/_yh22msHD/
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Start SSH agent
         uses: webfactory/ssh-agent@v0.9.0
         with:

@@ -21,6 +21,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Run no-network media/ledger integration smoke
         run: python3 -m unittest discover -s tests -p 'test_mio_media_ledger_smoke.py' -v

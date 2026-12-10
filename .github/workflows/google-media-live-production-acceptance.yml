@@ -33,7 +33,7 @@ jobs:
         A gentle breeze moves the grass and leaves, the camera slowly pushes forward,
         natural realistic lighting, subtle ambient sound, no text, no logos.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Mint GitHub OIDC Runner Window credential
         shell: bash

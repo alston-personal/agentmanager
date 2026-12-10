@@ -27,7 +27,7 @@ jobs:
       ISSUE71_FORENSIC_COPY: /home/ubuntu/agent-data/forensics/issue-71/20260829T081141Z/nodes.json
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
