@@ -22,24 +22,18 @@ UNIT="$UNIT_DIR/agentos-mio-tryon-render-worker.service"
 test -d "$REPO/.git"
 test -f "$MAIN_ENV" || { echo "mio_tryon_deploy=HF_ENV_MISSING" >&2; exit 3; }
 
-HF_TOKEN_VALUE="$(python3 - "$MAIN_ENV" <<'PY'
-from pathlib import Path
-import shlex,sys
-p=Path(sys.argv[1])
-value=""
-for raw in p.read_text(encoding="utf-8").splitlines():
-    line=raw.strip()
-    if not line or line.startswith("#") or "=" not in line:
-        continue
-    k,v=line.split("=",1)
-    if k.strip()=="HF_TOKEN":
-        v=v.strip()
-        if len(v)>=2 and v[0]==v[-1] and v[0] in "'\"":
-            v=v[1:-1]
-        value=v
-print(value)
-PY
-)"
+HF_TOKEN_VALUE="$(python3 -c '
+import sys
+sys.path.insert(0, "/home/ubuntu/agentmanager")
+from agent_core.env_store import get_env
+print((get_env("HF_TOKEN") or "").strip())
+')"
+GEMINI_API_KEY_VALUE="$(python3 -c '
+import sys
+sys.path.insert(0, "/home/ubuntu/agentmanager")
+from agent_core.env_store import get_env
+print((get_env("GEMINI_API_KEY") or get_env("GEMINI_API_PAID_KEY") or "").strip())
+')"
 test -n "$HF_TOKEN_VALUE" || { echo "mio_tryon_deploy=HF_TOKEN_EMPTY" >&2; exit 3; }
 
 mkdir -p "$ROOT" "$RUNTIME_LIB/capabilities/wardrobe_visual_review" "$RUNTIME_LIB/agentos_node" "$BIN" "$CFG" "$UNIT_DIR"
@@ -75,9 +69,14 @@ fi
 "$VENV/bin/python" -m py_compile "$WORKER"
 
 umask 077
-printf 'HF_TOKEN=%s\n' "$HF_TOKEN_VALUE" > "$ENV_FILE"
+{
+  printf 'HF_TOKEN=%s\n' "$HF_TOKEN_VALUE"
+  if [ -n "$GEMINI_API_KEY_VALUE" ]; then
+    printf 'GEMINI_API_KEY=%s\n' "$GEMINI_API_KEY_VALUE"
+  fi
+} > "$ENV_FILE"
 chmod 600 "$ENV_FILE"
-unset HF_TOKEN_VALUE
+unset HF_TOKEN_VALUE GEMINI_API_KEY_VALUE
 
 cat > "$UNIT" <<'UNIT'
 [Unit]
@@ -154,7 +153,7 @@ job={
         "garmentId":"net-40832-002",
         "name":"防潑水帆布鞋",
         "layer":"shoes",
-        "sourceImageUrl":"https://m.net-fashion.net/product/735479"
+        "sourceImageUrl":"https://net.wimg.tw/files/1/products/734984_400_002E799BDE889B2.jpg?v=32571"
       }
     }
   },
