@@ -1,3 +1,4 @@
+# agentos: standalone - 工程權限邊界與審批判定合約庫
 from __future__ import annotations
 
 import json

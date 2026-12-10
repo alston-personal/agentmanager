@@ -1,3 +1,4 @@
+# agentos: standalone - Gaia 專案建立受控授權閘門庫（#420）
 """Guarded canonical project-creation entrypoint for Gaia (#420).
 
 The caller MUST supply a trusted authorization verifier, not a boolean,

@@ -1,3 +1,4 @@
+# agentos: standalone - 可演進知識關聯索引與行動前召回庫（KG-LINK）
 """Evolvable Knowledge Relation Index & Recall-before-Act (KG-LINK-01, KG-LINK-02).
 
 Design principle (Immutable Raw Data + Evolvable Index Layer):

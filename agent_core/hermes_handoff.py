@@ -1,3 +1,4 @@
+# agentos: standalone - Hermes 證據交接提案合約庫
 """Hermes evidence-only handoff proposals; ONE remains the only authority for work assignment."""
 from __future__ import annotations
 
