@@ -266,19 +266,44 @@ def output_path(result: Any) -> Path:
     return path
 
 
+GEMINI_FREE_KEY_NAMES = (
+    "GEMINI_API_KEY",
+    "GEMINI_API_KEY_1",
+    "GEMINI_API_KEY_2",
+    "GEMINI_API_KEY_3",
+)
+GEMINI_PAID_KEY_NAMES = ("GEMINI_API_PAID_KEY",)
+
+
+def _lookup_env_secret(key_name: str) -> str:
+    val = (os.environ.get(key_name) or "").strip()
+    if val:
+        return val
+    if _env_store_get is not None:
+        try:
+            stored = (_env_store_get(key_name) or "").strip()
+            if stored:
+                return stored
+        except Exception:
+            pass
+    return ""
+
+
+def resolve_gemini_api_key_chain() -> list[tuple[str, str]]:
+    """Return ordered (key_name, key_value) pairs: free-tier keys first, paid key last."""
+    chain: list[tuple[str, str]] = []
+    seen_values: set[str] = set()
+    for key_name in (*GEMINI_FREE_KEY_NAMES, *GEMINI_PAID_KEY_NAMES):
+        val = _lookup_env_secret(key_name)
+        if val and val not in seen_values:
+            seen_values.add(val)
+            chain.append((key_name, val))
+    return chain
+
+
 def resolve_gemini_api_key() -> str | None:
-    for key_name in ("GEMINI_API_KEY", "GEMINI_API_PAID_KEY"):
-        val = (os.environ.get(key_name) or "").strip()
-        if val:
-            return val
-        if _env_store_get is not None:
-            try:
-                stored = (_env_store_get(key_name) or "").strip()
-                if stored:
-                    return stored
-            except Exception:
-                pass
-    return None
+    chain = resolve_gemini_api_key_chain()
+    return chain[0][1] if chain else None
 
 
 def _load_image_b64(source: str, default_suffix: str) -> tuple[str, str, list[Path]]:
@@ -304,8 +329,12 @@ def nano_banana_try_on(
     layer: str,
     description: str,
 ) -> tuple[str, str]:
-    api_key = resolve_gemini_api_key()
-    if not api_key:
+    key_chain = resolve_gemini_api_key_chain()
+    if not key_chain:
+        single = resolve_gemini_api_key()
+        if single:
+            key_chain = [("GEMINI_API_KEY", single)]
+    if not key_chain:
         raise RuntimeError("GEMINI_API_KEY not configured for nano-banana-3")
 
     temp_inputs: list[Path] = []
@@ -322,46 +351,55 @@ def nano_banana_try_on(
             "dress or equip them with the exact item from the second image with realistic "
             "fabric draping and fit. Full body head-to-toe visible."
         )
-        payload = {
-            "contents": [
-                {
-                    "role": "user",
-                    "parts": [
-                        {"text": prompt},
-                        {"inlineData": {"mimeType": person_mime, "data": person_b64}},
-                        {"inlineData": {"mimeType": garment_mime, "data": garment_b64}},
-                    ],
-                }
-            ],
-            "generationConfig": {
-                "responseModalities": ["IMAGE"],
-            },
-        }
+        payload_bytes = json.dumps(
+            {
+                "contents": [
+                    {
+                        "role": "user",
+                        "parts": [
+                            {"text": prompt},
+                            {"inlineData": {"mimeType": person_mime, "data": person_b64}},
+                            {"inlineData": {"mimeType": garment_mime, "data": garment_b64}},
+                        ],
+                    }
+                ],
+                "generationConfig": {
+                    "responseModalities": ["IMAGE"],
+                },
+            }
+        ).encode("utf-8")
         url = f"{NANO_BANANA_ENDPOINT_BASE}/models/{NANO_BANANA_MODEL}:generateContent"
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "x-goog-api-key": api_key,
-            },
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
 
-        for candidate in body.get("candidates") or []:
-            parts = (candidate.get("content") or {}).get("parts") or []
-            for part in parts:
-                inline = part.get("inlineData") or part.get("inline_data")
-                if isinstance(inline, dict) and inline.get("data"):
-                    raw_bytes = base64.b64decode(inline["data"])
-                    fd, out_name = tempfile.mkstemp(prefix="mio-nb3-tryon-", suffix=".png")
-                    os.close(fd)
-                    out_path = Path(out_name)
-                    out_path.write_bytes(raw_bytes)
-                    return str(out_path), NANO_BANANA_MODEL
-        raise RuntimeError("nano-banana-3 response did not contain image data")
+        last_exc: Exception | None = None
+        for key_name, api_key in key_chain:
+            req = urllib.request.Request(
+                url,
+                data=payload_bytes,
+                headers={
+                    "Content-Type": "application/json",
+                    "x-goog-api-key": api_key,
+                },
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=120) as resp:
+                    body = json.loads(resp.read().decode("utf-8"))
+                for candidate in body.get("candidates") or []:
+                    parts = (candidate.get("content") or {}).get("parts") or []
+                    for part in parts:
+                        inline = part.get("inlineData") or part.get("inline_data")
+                        if isinstance(inline, dict) and inline.get("data"):
+                            raw_bytes = base64.b64decode(inline["data"])
+                            fd, out_name = tempfile.mkstemp(prefix="mio-nb3-tryon-", suffix=".png")
+                            os.close(fd)
+                            out_path = Path(out_name)
+                            out_path.write_bytes(raw_bytes)
+                            return str(out_path), f"{NANO_BANANA_MODEL}:{key_name}"
+                last_exc = RuntimeError(f"nano-banana-3 ({key_name}) response did not contain image data")
+            except Exception as exc:
+                last_exc = exc
+                continue
+        raise last_exc or RuntimeError("nano-banana-3 failed across all configured keys")
     finally:
         for path in temp_inputs:
             try:

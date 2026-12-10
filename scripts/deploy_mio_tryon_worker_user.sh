@@ -69,12 +69,27 @@ fi
 "$VENV/bin/python" -m py_compile "$WORKER"
 
 umask 077
-{
-  printf 'HF_TOKEN=%s\n' "$HF_TOKEN_VALUE"
-  if [ -n "$GEMINI_API_KEY_VALUE" ]; then
-    printf 'GEMINI_API_KEY=%s\n' "$GEMINI_API_KEY_VALUE"
-  fi
-} > "$ENV_FILE"
+python3 - "$ENV_FILE" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, "/home/ubuntu/agentmanager")
+from agent_core.env_store import get_env
+
+keys = [
+    "HF_TOKEN",
+    "GEMINI_API_KEY",
+    "GEMINI_API_KEY_1",
+    "GEMINI_API_KEY_2",
+    "GEMINI_API_KEY_3",
+    "GEMINI_API_PAID_KEY",
+]
+lines = []
+for k in keys:
+    v = (get_env(k) or "").strip()
+    if v:
+        lines.append(f"{k}={v}\n")
+Path(sys.argv[1]).write_text("".join(lines), encoding="utf-8")
+PY
 chmod 600 "$ENV_FILE"
 unset HF_TOKEN_VALUE GEMINI_API_KEY_VALUE
 

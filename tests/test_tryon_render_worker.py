@@ -501,16 +501,84 @@ def test_nano_banana_try_on_parses_inline_image(monkeypatch, tmp_path):
                 }
             ).encode("utf-8")
 
-    monkeypatch.setattr(worker, "resolve_gemini_api_key", lambda: "test-key")
+    monkeypatch.setattr(worker, "resolve_gemini_api_key_chain", lambda: [("GEMINI_API_KEY", "test-key")])
     monkeypatch.setattr(worker.urllib.request, "urlopen", lambda req, timeout=120: FakeResp())
 
     rendered_path, model_name = worker.nano_banana_try_on(
         str(person), str(garment), "upper_main", "brown square-neck top"
     )
     try:
-        assert model_name == worker.NANO_BANANA_MODEL
+        assert model_name == f"{worker.NANO_BANANA_MODEL}:GEMINI_API_KEY"
         assert Path(rendered_path).exists()
         assert Path(rendered_path).stat().st_size > 100
+    finally:
+        Path(rendered_path).unlink(missing_ok=True)
+
+
+def test_nano_banana_try_on_rotates_free_keys_before_paid_fallback(monkeypatch, tmp_path):
+    worker = load_worker(monkeypatch, tmp_path)
+    import base64
+    import io
+    from PIL import Image
+
+    person = tmp_path / "person.jpg"
+    garment = tmp_path / "garment.jpg"
+    Image.new("RGB", (200, 300), "white").save(person, "JPEG")
+    Image.new("RGB", (200, 200), "navy").save(garment, "JPEG")
+
+    out_buf = io.BytesIO()
+    Image.new("RGB", (256, 384), "navy").save(out_buf, "PNG")
+    out_b64 = base64.b64encode(out_buf.getvalue()).decode("ascii")
+
+    attempted_keys = []
+
+    class FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return json.dumps(
+                {
+                    "candidates": [
+                        {
+                            "content": {
+                                "parts": [
+                                    {"inlineData": {"mimeType": "image/png", "data": out_b64}}
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ).encode("utf-8")
+
+    def fake_urlopen(req, timeout=120):
+        key = req.get_header("X-goog-api-key")
+        attempted_keys.append(key)
+        if key != "paid-key":
+            raise RuntimeError("HTTP Error 429: Too Many Requests")
+        return FakeResp()
+
+    monkeypatch.setattr(
+        worker,
+        "resolve_gemini_api_key_chain",
+        lambda: [
+            ("GEMINI_API_KEY", "free-0"),
+            ("GEMINI_API_KEY_1", "free-1"),
+            ("GEMINI_API_PAID_KEY", "paid-key"),
+        ],
+    )
+    monkeypatch.setattr(worker.urllib.request, "urlopen", fake_urlopen)
+
+    rendered_path, model_name = worker.nano_banana_try_on(
+        str(person), str(garment), "shoes", "white canvas shoes"
+    )
+    try:
+        assert attempted_keys == ["free-0", "free-1", "paid-key"]
+        assert model_name == f"{worker.NANO_BANANA_MODEL}:GEMINI_API_PAID_KEY"
+        assert Path(rendered_path).exists()
     finally:
         Path(rendered_path).unlink(missing_ok=True)
 
