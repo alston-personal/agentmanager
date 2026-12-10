@@ -1,3 +1,12 @@
+## 2026-12-10 — P0 Security Baseline: Dependabot & CI Vulnerability/Secret Audit
+
+1. **Automated Dependency Updates (`.github/dependabot.yml`)**:
+   - 啟用 GitHub Dependabot 每週自動監控 `pip` 與 `github-actions` 依賴套件安全修補與版本更新，補齊第三方套件 0-day/N-day 漏洞告警缺口。
+2. **CI Security Audit Workflow (`.github/workflows/security-audit.yml`)**:
+   - 新增每週定期排程（週一 10:00 Asia/Taipei）與 PR/Push 觸發之 CI 資安掃描：涵蓋 `pip-audit` 已知 CVE 依賴漏洞檢測與 `detect-secrets` 密鑰外洩掃描（最小權限 `contents: read`）。
+
+---
+
 ## 2026-12-10 — Fix Realm Server `UnboundLocalError` on `/v1/controller/continuation/active`
 
 1. **Root-Cause Fix (`agent_core/realm_server.py`)**:
