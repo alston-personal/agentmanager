@@ -9,6 +9,17 @@
 
 ---
 
+## 2026-12-10 — P1 Security Sentinel Scheduled Audit (`scripts/security_sentinel_audit.py`)
+
+1. **Automated Host & Dependency Security Audit (`scripts/security_sentinel_audit.py`)**:
+   - 建立常態化資安巡檢腳本，自動驗證 Oracle 主機 `ufw` 防火牆（阻斷 `Samba` 及內部服務 Port 對 `Anywhere` 暴露）、`sshd`（禁用密碼與 root 登入）及 `pip-audit` 套件已知 CVE 漏洞，輸出標準化 `agentos.security-sentinel-report/v1` 報告至 `$AGENT_DATA_ROOT/runtime/security_sentinel_latest.json`（支援 `--dry-run` 唯讀預覽，僅在 High/Critical 風險時回傳非零狀態觸發告警）。
+2. **Oracle 每日排程 (`agentos-security-sentinel.timer`)**:
+   - 掛載 user systemd timer 每日 07:30 CST 自動巡檢（於 08:30 `atlas-daily-digest.timer` 前完成最新快照）。
+3. **Verification (`tests/test_security_sentinel_audit.py`)**:
+   - 單元測試覆蓋正常基線、UFW 暴露偵測、SSH 密碼/Root 登入偵測與 `--dry-run` 零副作用（4/4 PASS）。
+
+---
+
 ## 2026-12-10 — P0 Security Baseline: Dependabot & CI Vulnerability/Secret Audit
 
 1. **Automated Dependency Updates (`.github/dependabot.yml`)**:
