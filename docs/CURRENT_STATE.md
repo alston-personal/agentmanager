@@ -1,3 +1,12 @@
+## 2026-12-10 — Fix Realm Server `UnboundLocalError` on `/v1/controller/continuation/active`
+
+1. **Root-Cause Fix (`agent_core/realm_server.py`)**:
+   - 移除 `do_GET()` 內 `/v1/atlas/avatar` 分支對 `resolve_active_continuation`、`active_continuation_identity`、`Path`、`os` 的重複區域匯入，根除其遮蔽模組層級符號導致 `/v1/controller/continuation/active` 恆回傳 `409 ONE_IR_HEAD_UNRESOLVED (UnboundLocalError)` 與 `agentos-chatgpt-continuation-projection.service` 長期失敗的缺陷。
+2. **Regression Test (`tests/test_realm_continuation_unbound_fix.py`)**:
+   - 新增 AST 靜態回歸測試，防止 `do_GET()` 再度區域遮蔽上述符號（PASS）。
+
+---
+
 ## 2026-12-09 — Local Systemd Deploy Parity Guard & Safe Realm 409 Reason Code
 
 1. **Local Systemd Parity Audit (`scripts/deploy_parity_guard.py`)**:
