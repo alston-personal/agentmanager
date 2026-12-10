@@ -597,6 +597,7 @@ def test_process_job_prefers_nano_banana_and_falls_back(monkeypatch, tmp_path):
     monkeypatch.setattr(worker, "BASE_BODY_URL", str(person))
     monkeypatch.setattr(worker, "TRYON_PROVIDER_MODE", "auto")
     monkeypatch.setattr(worker, "resolve_gemini_api_key", lambda: "test-key")
+    monkeypatch.setattr(worker, "nano_banana_try_on_batch", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("batch_disabled_for_single_fallback_test")))
 
     calls = []
 
@@ -633,3 +634,101 @@ def test_process_job_prefers_nano_banana_and_falls_back(monkeypatch, tmp_path):
     providers = [entry["provider"] for entry in job["output"]["providerOutputs"]]
     assert providers == ["nano-banana-3-gemini-api", "idm-vton-gradio-client"]
     assert any(w.get("code") == "nano_banana_fallback" for w in job["output"].get("warnings", []))
+
+
+def test_process_job_batches_multi_items_in_single_nb3_call(monkeypatch, tmp_path):
+    worker = load_worker(monkeypatch, tmp_path)
+    from PIL import Image
+
+    person = tmp_path / "person.webp"
+    nb3_out = tmp_path / "nb3_batch.png"
+    Image.new("RGB", (300, 500), "white").save(person, "WEBP")
+    Image.new("RGB", (300, 500), "white").save(nb3_out, "PNG")
+
+    monkeypatch.setattr(worker, "BASE_BODY_URL", str(person))
+    monkeypatch.setattr(worker, "TRYON_PROVIDER_MODE", "auto")
+    monkeypatch.setattr(worker, "resolve_gemini_api_key", lambda: "test-key")
+
+    batch_calls = []
+
+    def fake_batch(person_source, items):
+        batch_calls.append([layer for layer, _, _ in items])
+        return str(nb3_out), "gemini-nano-banana-3:GEMINI_API_PAID_KEY"
+
+    monkeypatch.setattr(worker, "nano_banana_try_on_batch", fake_batch)
+
+    job = {
+        "jobId": "nb3-batch-job",
+        "characterId": "sunlake-milkcat-ai-001",
+        "characterVersion": "mio-body-v1",
+        "view": "front",
+        "pose": "neutral_standing",
+        "status": "queued",
+        "input": {
+            "selectedLayers": {
+                "upper_main": {"garmentId": "top-1", "name": "Top", "sourceImageUrl": "https://example.com/top.jpg"},
+                "lower_main": {"garmentId": "bot-1", "name": "Pants", "sourceImageUrl": "https://example.com/bot.jpg"},
+                "shoes": {"garmentId": "shoe-1", "name": "Shoes", "sourceImageUrl": "https://example.com/shoe.jpg"},
+            }
+        },
+        "output": {},
+    }
+    job_path = worker.JOB_DIR / "nb3-batch-job.json"
+    worker.atomic_write(job_path, job)
+    worker.process_job(job_path, job)
+
+    assert batch_calls == [["upper_main", "lower_main", "shoes"]]
+    assert job["status"] == "ready"
+    assert job["output"]["renderedLayers"] == ["upper_main", "lower_main", "shoes"]
+    assert job["output"]["providerOutputs"][0]["provider"] == "nano-banana-3-gemini-api-batch"
+
+
+def test_429_free_key_cooldown_skips_on_second_call(monkeypatch, tmp_path):
+    worker = load_worker(monkeypatch, tmp_path)
+    import base64
+    import io
+    from PIL import Image
+
+    person = tmp_path / "person.jpg"
+    garment = tmp_path / "garment.jpg"
+    Image.new("RGB", (200, 300), "white").save(person, "JPEG")
+    Image.new("RGB", (200, 200), "navy").save(garment, "JPEG")
+
+    out_buf = io.BytesIO()
+    Image.new("RGB", (256, 384), "navy").save(out_buf, "PNG")
+    out_b64 = base64.b64encode(out_buf.getvalue()).decode("ascii")
+
+    attempted = []
+
+    class FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return json.dumps(
+                {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", "data": out_b64}}]}}]}
+            ).encode("utf-8")
+
+    def fake_urlopen(req, timeout=120):
+        k = req.get_header("X-goog-api-key")
+        attempted.append(k)
+        if k == "free-0":
+            raise RuntimeError("HTTP Error 429: Too Many Requests")
+        return FakeResp()
+
+    monkeypatch.setattr(
+        worker,
+        "resolve_gemini_api_key_chain",
+        lambda: [("GEMINI_API_KEY", "free-0"), ("GEMINI_API_PAID_KEY", "paid-key")],
+    )
+    monkeypatch.setattr(worker.urllib.request, "urlopen", fake_urlopen)
+
+    p1, _ = worker.nano_banana_try_on(str(person), str(garment), "shoes", "shoes")
+    p2, _ = worker.nano_banana_try_on(str(person), str(garment), "shoes", "shoes")
+    Path(p1).unlink(missing_ok=True)
+    Path(p2).unlink(missing_ok=True)
+    # Second call skips cooled-down free-0 directly!
+    assert attempted == ["free-0", "paid-key", "paid-key"]
