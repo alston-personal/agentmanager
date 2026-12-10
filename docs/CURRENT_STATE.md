@@ -1,3 +1,14 @@
+## 2026-12-10 — Universal Zero-Token Script Heal Runner, Script Crystallizer & Base Role Energy/Heartbeat
+
+1. **Universal Exception Self-Healing Wrapper (`scripts/heal_runner.py`, `tests/test_heal_runner.py`)**:
+   - 提供 CLI (`python3 scripts/heal_runner.py -- <cmd>`) 與 Python Decorator (`@heal_on_error`)，使任何獨立腳本／排程平常以 0-token 確定性方式執行，僅在非預期失敗（非 0 exit code、Timeout 或 Python Exception）時自動擷取現場 traceback / stderr / 腳本片段，透過 bounded fallback chain (`claude -> gemini -> gui_worker -> DEFERRED`) 喚醒 LLM 進行診斷並寫入 `$AGENT_DATA_ROOT/runtime/llm_reasoning/heal_runner_audit.jsonl`。
+2. **Script Crystallizer Skill & Generator (`.agent/skills/script_crystallizer/SKILL.md`, `scripts/script_crystallizer.py`, `tests/test_script_crystallizer.py`)**:
+   - 將 AI 推理驗證後的重複性步驟清單一鍵結晶為標準確定性 Python 腳本（內建 `--dry-run` 與 `heal_runner` 例外自癒）及對應 `unittest` 測試骨架，打通「推理一次、0-token 確定性執行 N 次、遇例外自動呼叫 LLM 診斷」閉環。
+3. **Base Role Autonomous Heartbeat & Energy System (`agent_core/base_pdca.py`, `tests/test_base_pdca_energy_heartbeat.py`)**:
+   - 於 `BasePDCAWorker` 內建角色自主心跳（`DEFAULT_HEARTBEAT_MINUTES`、`should_run_heartbeat`、`tick`）與通用精力系統（`ENERGY_MAX`、`ENERGY_REGEN_PER_HOUR`、`ENERGY_COST_TABLE`、`recharge_energy`、`consume_energy`），各繼承角色可覆寫專屬耗損表與心跳節律；未達心跳間隔回傳 `SKIPPED_HEARTBEAT`（0 token），精力不足自動進入 `SLEEPING_LOW_ENERGY` 並隨時間回復。
+
+---
+
 ## 2026-12-10 — P0 Security Baseline: Dependabot & CI Vulnerability/Secret Audit
 
 1. **Automated Dependency Updates (`.github/dependabot.yml`)**:

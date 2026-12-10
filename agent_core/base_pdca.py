@@ -56,6 +56,16 @@ class BasePDCAWorker:
       4. Act: Commit receipts, advance cycle, update state, notify ecosystem
     """
 
+    DEFAULT_HEARTBEAT_MINUTES: int = 10
+    ENERGY_MAX: float = 100.0
+    ENERGY_REGEN_PER_HOUR: float = 12.0
+    ENERGY_COST_TABLE: dict[str, float] = {
+        "deterministic_tick": 1.0,
+        "llm_reasoning": 8.0,
+        "self_heal": 10.0,
+        "heavy_task": 15.0,
+    }
+
     def __init__(
         self,
         role_slug: str,
@@ -106,9 +116,144 @@ class BasePDCAWorker:
                 "cycle": 1,
                 "phase": "active",
                 "last_tick_at": utc_now_iso(),
+                "energy_current": float(self.ENERGY_MAX),
+                "energy_max": float(self.ENERGY_MAX),
+                "energy_updated_at": utc_now_iso(),
                 "recent_activities": [],
             }
             self.state_file.write_text(json.dumps(st, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    def get_energy_cost_table(self) -> dict[str, float]:
+        """合併 Base Role 預設耗損表、子類別覆寫表與 config.json 自訂耗損表。"""
+        merged: dict[str, float] = dict(BasePDCAWorker.ENERGY_COST_TABLE)
+        merged.update({k: float(v) for k, v in self.ENERGY_COST_TABLE.items()})
+        cfg_costs = self.load_config().get("energy_cost_table")
+        if isinstance(cfg_costs, dict):
+            for k, v in cfg_costs.items():
+                try:
+                    merged[str(k)] = float(v)
+                except (TypeError, ValueError):
+                    pass
+        return merged
+
+    def get_heartbeat_interval_sec(self) -> int:
+        """取得此角色的自主心跳間隔（秒）。"""
+        cfg = self.load_config()
+        minutes = cfg.get("heartbeat_minutes", self.DEFAULT_HEARTBEAT_MINUTES)
+        try:
+            minutes_val = max(1, int(minutes))
+        except (TypeError, ValueError):
+            minutes_val = max(1, int(self.DEFAULT_HEARTBEAT_MINUTES))
+        return minutes_val * 60
+
+    @staticmethod
+    def _parse_iso_ts(iso_str: str | None) -> float | None:
+        if not iso_str:
+            return None
+        try:
+            return datetime.fromisoformat(str(iso_str).replace("Z", "+00:00")).timestamp()
+        except Exception:
+            return None
+
+    def should_run_heartbeat(self, *, now_ts: float | None = None, force: bool = False) -> tuple[bool, str]:
+        """判斷目前是否已達此角色的自主心跳間隔。"""
+        if force:
+            return True, "forced"
+        state = self.load_state()
+        last_exec_ts = self._parse_iso_ts(state.get("last_executed_at"))
+        if last_exec_ts is None:
+            return True, "first_execution"
+        now = time.time() if now_ts is None else float(now_ts)
+        interval = self.get_heartbeat_interval_sec()
+        elapsed = now - last_exec_ts
+        if elapsed >= interval:
+            return True, f"due (elapsed={int(elapsed)}s >= {interval}s)"
+        remaining = int(interval - elapsed)
+        return False, f"cooldown (remaining={remaining}s)"
+
+    def recharge_energy(self, state: dict[str, Any], *, now_ts: float | None = None) -> float:
+        """依經過時間自動回復角色精力（上限 ENERGY_MAX）。"""
+        now = time.time() if now_ts is None else float(now_ts)
+        energy_max = float(state.get("energy_max", self.ENERGY_MAX))
+        current = float(state.get("energy_current", energy_max))
+        last_upd = self._parse_iso_ts(state.get("energy_updated_at"))
+        if last_upd is not None and now > last_upd:
+            elapsed_hours = (now - last_upd) / 3600.0
+            current = min(energy_max, round(current + elapsed_hours * float(self.ENERGY_REGEN_PER_HOUR), 2))
+        state["energy_current"] = current
+        state["energy_max"] = energy_max
+        state["energy_updated_at"] = datetime.fromtimestamp(now, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return current
+
+    def consume_energy(
+        self,
+        action_key: str,
+        *,
+        state: dict[str, Any] | None = None,
+        custom_cost: float | None = None,
+    ) -> tuple[bool, float, float]:
+        """
+        依角色耗損表扣除精力。
+        回傳 (allowed, energy_before, energy_after)；精力不足時不扣減並回傳 allowed=False。
+        """
+        st = state if state is not None else self.load_state()
+        cost = float(custom_cost) if custom_cost is not None else float(self.get_energy_cost_table().get(action_key, 1.0))
+        before = float(st.get("energy_current", self.ENERGY_MAX))
+        if before < cost:
+            return False, round(before, 2), round(before, 2)
+        after = round(max(0.0, before - cost), 2)
+        st["energy_current"] = after
+        st["energy_updated_at"] = utc_now_iso()
+        return True, round(before, 2), after
+
+    def tick(self, *, now_ts: float | None = None, force: bool = False) -> dict[str, Any]:
+        """
+        角色自主心跳入口（供排程時鐘脈衝呼叫）：
+        1. 檢查角色自主心跳間隔（未到點則 0-token 跳過）
+        2. 自動回復精力並檢查是否足夠執行確定性心跳
+        3. 足夠時執行 run_cycle() 並持久化精力消耗與最後執行時間
+        """
+        due, reason = self.should_run_heartbeat(now_ts=now_ts, force=force)
+        if not due:
+            return {
+                "role_slug": self.role_slug,
+                "status": "SKIPPED_HEARTBEAT",
+                "reason": reason,
+            }
+
+        state = self.load_state()
+        self.recharge_energy(state, now_ts=now_ts)
+        allowed, before, after = self.consume_energy("deterministic_tick", state=state)
+        if not allowed:
+            state["status"] = "SLEEPING_LOW_ENERGY"
+            self.state_file.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            return {
+                "role_slug": self.role_slug,
+                "status": "SLEEPING_LOW_ENERGY",
+                "energy_current": before,
+                "required": self.get_energy_cost_table().get("deterministic_tick", 1.0),
+            }
+
+        state["last_executed_at"] = utc_now_iso()
+        self.state_file.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        result = self.run_cycle()
+
+        # 回寫精力狀態至最新 state.json（避免被 act() 舊快照覆蓋）
+        post_state = self.load_state()
+        post_state["energy_current"] = after
+        post_state["energy_max"] = float(state.get("energy_max", self.ENERGY_MAX))
+        post_state["energy_updated_at"] = state["energy_updated_at"]
+        post_state["last_executed_at"] = state["last_executed_at"]
+        self.state_file.write_text(json.dumps(post_state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+        return {
+            "role_slug": self.role_slug,
+            "status": "EXECUTED",
+            "energy_before": before,
+            "energy_after": after,
+            "verdict": result.check.get("verdict") if isinstance(result.check, dict) else None,
+            "work_id": result.work_id,
+        }
 
     def load_config(self) -> dict[str, Any]:
         try:
@@ -1057,28 +1202,65 @@ class ZeusWriterWorker(BasePDCAWorker):
             findings.append(f"❌ 宙斯寫手專案目錄不存在: {self.zeus_root}")
             return {"action": "multi_novel_audit", "findings": findings, "status": "failed"}
 
-        # 1. 核心業務動作：自主修訂審核退回章節 (Autonomic Revision Remediation)
-        revision_engine_script = self.zeus_root / "scripts" / "zeus_revision_engine.py"
-        revisions_executed = []
-        if revision_engine_script.exists():
+        # 1. 核心業務動作：作者自主 PDCA 寫作閉環（使用者意見修稿 -> 依大綱起筆 -> 編輯/讀者內審 -> 一致性驗證 -> 送審）
+        author_pipeline_script = self.zeus_root / "scripts" / "zeus_author_pipeline.py"
+        pipeline_results = []
+        if author_pipeline_script.exists():
             try:
                 import subprocess
+                import sys
                 run_res = subprocess.run(
-                    [sys.executable, str(revision_engine_script)],
+                    [sys.executable, str(author_pipeline_script), "tick"],
+                    cwd=str(self.zeus_root),
                     capture_output=True,
                     text=True,
-                    timeout=60,
+                    timeout=300,
                 )
                 if run_res.returncode == 0 and run_res.stdout.strip():
                     try:
-                        revisions_executed = json.loads(run_res.stdout.strip().split("\n")[-1])
-                        for rev in revisions_executed:
-                            if isinstance(rev, dict) and rev.get("success"):
-                                findings.append(f"✍️ [自主修訂成功] 《{rev.get('novel')}》第 {rev.get('chapter')} 章已根據審核意見重寫，字數 {rev.get('new_char_count')}，已轉入待審核")
+                        payload = json.loads(run_res.stdout.strip())
+                        pipeline_results = payload.get("results", [])
+                        for item in pipeline_results:
+                            novel = item.get("novel")
+                            state = item.get("state")
+                            action = item.get("action")
+                            ch = item.get("chapter")
+                            if action == "revised_from_user_feedback":
+                                findings.append(f"✍️ [自主修稿] 《{novel}》Ch{ch:02d} 已依使用者意見修訂並重新送審（一致性: {item.get('consistency_status')}）")
+                            elif action == "drafted_and_reviewed":
+                                findings.append(f"📝 [自主起筆+內審] 《{novel}》Ch{ch:02d} 已依大綱完稿並通過 {item.get('internal_review_rounds')} 輪編輯/讀者內審，已送使用者審閱")
+                            elif state == "AWAITING_USER_REVIEW":
+                                findings.append(f"⏳ [待審等待] 《{novel}》Ch{item.get('pending_review')} 待使用者審閱中")
                     except Exception:
                         pass
+                elif run_res.returncode != 0:
+                    findings.append(f"⚠️ 作者自主寫作閉環回傳非零 ({run_res.returncode}): {(run_res.stderr or '')[:200]}")
             except Exception as e:
-                findings.append(f"⚠️ 宙斯自動修訂引擎執行異常: {e}")
+                findings.append(f"⚠️ 作者自主寫作閉環執行異常: {e}")
+
+        # 1b. 一源三模源頭素材自動轉譯（每 7 天節流執行一次 karma_mirror.py）
+        karma_script = self.zeus_root / "scripts" / "karma_mirror.py"
+        karma_out = self.zeus_root / "天道敕令_阿賴耶識修真錄" / "建議" / "每週功德大會_最新靈感.md"
+        if karma_script.exists():
+            import time
+            need_karma = (not karma_out.exists()) or ((time.time() - karma_out.stat().st_mtime) > 7 * 86400)
+            if need_karma:
+                try:
+                    import subprocess
+                    import sys
+                    k_res = subprocess.run(
+                        [sys.executable, str(karma_script)],
+                        cwd=str(self.zeus_root),
+                        capture_output=True,
+                        text=True,
+                        timeout=120,
+                    )
+                    if k_res.returncode == 0:
+                        findings.append("🧬 [一源三模素材] karma_mirror.py 已自動提煉最新系統開發靈感")
+                    else:
+                        findings.append(f"⚠️ karma_mirror.py 執行非零 ({k_res.returncode})")
+                except Exception as e:
+                    findings.append(f"⚠️ karma_mirror.py 執行異常: {e}")
 
         total_written = 0
         novel_stats = {}
@@ -1113,7 +1295,7 @@ class ZeusWriterWorker(BasePDCAWorker):
             "action": "zeus_writer_autonomic_advance",
             "total_written": total_written,
             "novel_stats": novel_stats,
-            "revisions_executed": revisions_executed,
+            "pipeline_results": pipeline_results,
             "findings": findings,
             "status": "completed",
         }
