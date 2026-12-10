@@ -1,3 +1,4 @@
+# agentos: standalone - Bounty 探測執行器 CLI
 """Execute one *already leased* github.repo.read task through the governed worker.
 
 No polling loop, scheduler, credential output or upstream write permissions.
