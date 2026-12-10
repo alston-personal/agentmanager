@@ -53,7 +53,7 @@ jobs:
           }, ensure_ascii=False))
           PY
       - name: Upload sanitized registration evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vendor-source-registration-${{ github.run_id }}
           path: .agentos/evidence/vendor-source-registration.jsonl
@@ -127,7 +127,7 @@ jobs:
           PY
       - name: Upload sanitized patrol evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vendor-threads-patrol-${{ github.run_id }}
           path: .agentos/evidence/vendor-threads-patrol.json

@@ -36,7 +36,7 @@ jobs:
           print(json.dumps(x, ensure_ascii=False))
           PY
       - name: Upload sanitized probe
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: threads-public-search-probe-${{ github.run_id }}
           path: .agentos/evidence/threads-public-search-probe.json

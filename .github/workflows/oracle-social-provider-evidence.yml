@@ -78,7 +78,7 @@ jobs:
 
       - name: Upload sanitized provider evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: oracle-social-provider-${{ github.run_id }}
           path: ${{ runner.temp }}/agentos-social-provider-evidence/

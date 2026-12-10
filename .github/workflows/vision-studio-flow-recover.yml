@@ -56,7 +56,7 @@ jobs:
           grep -q 'runner_window_dispatch=PASS' "$RUNNER_TEMP/flow-recover.txt"
       - name: Upload recovery receipt
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vision-studio-flow-recover-${{ github.run_id }}
           path: ${{ runner.temp }}/flow-recover.txt
@@ -132,7 +132,7 @@ jobs:
           echo "vision_studio_flow_recover_fallback=PASS"
 
       - name: Upload recovered video
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rain-exit-s01-current-${{ github.run_id }}
           path: |
