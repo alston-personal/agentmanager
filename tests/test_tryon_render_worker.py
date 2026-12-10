@@ -16,6 +16,7 @@ def load_worker(monkeypatch, tmp_path):
     fake_gradio.handle_file = lambda value: value
     monkeypatch.setitem(sys.modules, "gradio_client", fake_gradio)
     monkeypatch.setenv("AGENT_DATA_ROOT", str(tmp_path))
+    monkeypatch.setenv("AGENTOS_TRYON_PROVIDER", "legacy")
 
     path = Path(__file__).resolve().parents[1] / "scripts" / "tryon_render_worker.py"
     spec = importlib.util.spec_from_file_location("tryon_render_worker_test_target", path)
@@ -461,3 +462,106 @@ def test_unapproved_cache_never_restores_candidate(monkeypatch, tmp_path):
     assert output.read_bytes() == cache.read_bytes()
     assert job["output"]["quality"]["accepted"] is True
     assert job["output"]["provider"] == "real-render-cache"
+
+
+def test_nano_banana_try_on_parses_inline_image(monkeypatch, tmp_path):
+    worker = load_worker(monkeypatch, tmp_path)
+    import base64
+    import io
+    from PIL import Image
+
+    person = tmp_path / "person.jpg"
+    garment = tmp_path / "garment.jpg"
+    Image.new("RGB", (200, 300), "white").save(person, "JPEG")
+    Image.new("RGB", (200, 200), "brown").save(garment, "JPEG")
+
+    out_buf = io.BytesIO()
+    Image.new("RGB", (256, 384), "navy").save(out_buf, "PNG")
+    out_b64 = base64.b64encode(out_buf.getvalue()).decode("ascii")
+
+    class FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return json.dumps(
+                {
+                    "candidates": [
+                        {
+                            "content": {
+                                "parts": [
+                                    {"inlineData": {"mimeType": "image/png", "data": out_b64}}
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ).encode("utf-8")
+
+    monkeypatch.setattr(worker, "resolve_gemini_api_key", lambda: "test-key")
+    monkeypatch.setattr(worker.urllib.request, "urlopen", lambda req, timeout=120: FakeResp())
+
+    rendered_path, model_name = worker.nano_banana_try_on(
+        str(person), str(garment), "upper_main", "brown square-neck top"
+    )
+    try:
+        assert model_name == worker.NANO_BANANA_MODEL
+        assert Path(rendered_path).exists()
+        assert Path(rendered_path).stat().st_size > 100
+    finally:
+        Path(rendered_path).unlink(missing_ok=True)
+
+
+def test_process_job_prefers_nano_banana_and_falls_back(monkeypatch, tmp_path):
+    worker = load_worker(monkeypatch, tmp_path)
+    from PIL import Image
+
+    person = tmp_path / "person.webp"
+    nb3_out = tmp_path / "nb3.png"
+    idm_out = tmp_path / "idm.png"
+    Image.new("RGB", (300, 500), "white").save(person, "WEBP")
+    Image.new("RGB", (300, 500), "white").save(nb3_out, "PNG")
+    Image.new("RGB", (300, 500), "white").save(idm_out, "PNG")
+
+    monkeypatch.setattr(worker, "BASE_BODY_URL", str(person))
+    monkeypatch.setattr(worker, "TRYON_PROVIDER_MODE", "auto")
+    monkeypatch.setattr(worker, "resolve_gemini_api_key", lambda: "test-key")
+
+    calls = []
+
+    def fake_nb3(person_source, garment_url, layer, description):
+        calls.append(layer)
+        if layer == "lower_main":
+            raise RuntimeError("transient_nb3_error")
+        return str(nb3_out), "nano-banana-3"
+
+    monkeypatch.setattr(worker, "nano_banana_try_on", fake_nb3)
+    monkeypatch.setattr(worker, "idm_try_on", lambda *a, **kw: str(idm_out))
+
+    job = {
+        "jobId": "nb3-fallback-job",
+        "characterId": "sunlake-milkcat-ai-001",
+        "characterVersion": "mio-body-v1",
+        "view": "front",
+        "pose": "neutral_standing",
+        "status": "queued",
+        "input": {
+            "selectedLayers": {
+                "upper_main": {"garmentId": "top-1", "name": "Top", "sourceImageUrl": "https://example.com/top.jpg"},
+                "lower_main": {"garmentId": "bot-1", "name": "Pants", "sourceImageUrl": "https://example.com/bot.jpg"},
+            }
+        },
+        "output": {},
+    }
+    job_path = worker.JOB_DIR / "nb3-fallback-job.json"
+    worker.atomic_write(job_path, job)
+    worker.process_job(job_path, job)
+
+    assert calls == ["upper_main", "lower_main"]
+    assert job["status"] == "ready"
+    providers = [entry["provider"] for entry in job["output"]["providerOutputs"]]
+    assert providers == ["nano-banana-3-gemini-api", "idm-vton-gradio-client"]
+    assert any(w.get("code") == "nano_banana_fallback" for w in job["output"].get("warnings", []))
