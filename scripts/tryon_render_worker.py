@@ -48,7 +48,7 @@ ANY_ITEM_SPACE_IDS = [
 HF_TOKEN = (os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_TOKEN") or "").strip() or None
 TRYON_PROVIDER_MODE = os.environ.get("AGENTOS_TRYON_PROVIDER", "auto").strip().lower()
 NANO_BANANA_MODEL = (
-    os.environ.get("AGENTOS_TRYON_GEMINI_MODEL", "nano-banana-3").strip() or "nano-banana-3"
+    os.environ.get("AGENTOS_TRYON_GEMINI_MODEL", "gemini-nano-banana-3").strip() or "gemini-nano-banana-3"
 )
 NANO_BANANA_ENDPOINT_BASE = os.environ.get(
     "AGENTOS_TRYON_GEMINI_ENDPOINT",
