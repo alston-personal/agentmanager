@@ -1,3 +1,12 @@
+## 2026-12-10 — Adopt Legacy `agentos-distributed` MCP, Node & Provider Bridge Services into `main`
+
+1. **Retire `/home/ubuntu/agentos-distributed` Split (`scripts/agentos_mcp_server.py`, `scripts/agentos_node_daemon.py`, `scripts/provider_bridge.py`, `agentos_node/mcp_read_tools.py`)**:
+   - 將線上 3 個仍依賴舊分支目錄 `/home/ubuntu/agentos-distributed` 的常駐服務入口（`agentos-chatgpt-mcp.service`、`agentos-node.service`、`agentos-provider-bridge.service`）及 `mcp_read_tools.py` 正式收編入 `main`，使所有本機服務可統一由 `releases/core/current` 啟動並接受 `deploy_parity_guard.py --check-local-systemd` 管控。
+2. **Verification**:
+   - `python3 -m py_compile` 驗證 4 檔語法通過；`documentation_reality_guard.py --staged` 通過。
+
+---
+
 ## 2026-12-10 — Universal Zero-Token Script Heal Runner, Script Crystallizer & Base Role Energy/Heartbeat
 
 1. **Universal Exception Self-Healing Wrapper (`scripts/heal_runner.py`, `tests/test_heal_runner.py`)**:
