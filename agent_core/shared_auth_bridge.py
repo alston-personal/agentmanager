@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 BLUE_GREEN_ACTIVE_PORT = Path("/home/ubuntu/agent-data/runtime/dashboard-blue-green/active-port")
 AUTHORIZED_PORTS = {3000, 3040, 3041}
 AUTHORIZED_HOST = "agentos.milkcat.org"
+AUTHORIZED_HOSTS = {AUTHORIZED_HOST}
 _ALLOWED_AUTH_ROUTES = re.compile(
     r"/dashboard/api/auth/(?:signin/(?:google|github|facebook|line)|callback/(?:google|github|facebook|line)|session|logout)/?\Z"
 )
@@ -41,19 +42,22 @@ def proxy_shared_auth_request(
     host: str,
     cookie: str | None = None,
     state_file: Path = BLUE_GREEN_ACTIVE_PORT,
+    allowed_hosts: set[str] | frozenset[str] | None = None,
 ) -> tuple[int, list[tuple[str, str]], bytes]:
     parsed = urlsplit(raw_path)
     if not is_shared_auth_path(parsed.path) or method not in {"GET", "HEAD"}:
         return 404, [("Content-Type", "application/json")], b'{"error":"not_found"}'
-    # A request arriving with any other Host is not an AgentOS authentication
-    # request. Never honor X-Forwarded-Host from a browser.
-    if host.lower().split(":")[0] != AUTHORIZED_HOST:
+    # Only allow explicitly authorized first-party hosts (default: agentos + studio).
+    # Never honor X-Forwarded-Host from a browser.
+    normalized_host = host.lower().split(":")[0].strip()
+    valid_hosts = {h.lower().strip() for h in (allowed_hosts if allowed_hosts is not None else AUTHORIZED_HOSTS)}
+    if normalized_host not in valid_hosts:
         return 400, [("Content-Type", "application/json")], b'{"error":"invalid_auth_host"}'
 
     port = resolve_dashboard_port(state_file)
     headers = {
-        "Host": AUTHORIZED_HOST,
-        "X-Forwarded-Host": AUTHORIZED_HOST,
+        "Host": normalized_host,
+        "X-Forwarded-Host": normalized_host,
         "X-Forwarded-Proto": "https",
         "Accept": "application/json, text/html;q=0.9",
     }

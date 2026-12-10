@@ -3127,3 +3127,5 @@ Added a unified proactive health, governance, and conversation digest tool to el
 - **Digest Script (`scripts/atlas_daily_digest.py`)**: Collects failed user systemd services, live public site HTTP probes, >1 GB oversized logs, Zeus Writer gatekeeper status, Open PRs, Canonical IR pending tasks, and recent 7-day Antigravity conversations with clickable `conversation://<id>` links; supports `--markdown`, `--json`, and `--notify-telegram`.
 - **On-Demand Skill (`.agent/skills/atlas_daily_digest/SKILL.md`)**: Provides the on-demand entry point sharing the exact same single source of truth as scheduled Telegram digests.
 - **Verification**: Unit tested in `tests/test_atlas_daily_digest.py`.
+
+- **Shared OAuth Bridge Multi-Host Support (`agent_core/shared_auth_bridge.py`)**: 擴充 `AUTHORIZED_HOSTS`（預設支援 `agentos.milkcat.org` 與 `studio.milkcat.org`）與 `allowed_hosts` 彈性白名單參數，透傳已驗證之第一方 `Host` / `X-Forwarded-Host` 並維持拒絕任意外部 Host；驗證：`tests/test_agentos_shared_auth_bridge.py`。
