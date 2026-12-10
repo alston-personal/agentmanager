@@ -1,3 +1,4 @@
+# agentos: standalone - Release Claim 協調器 CLI
 """Isolated release preflight/claim coordinator for a future trusted ONE adapter.
 
 NOT an Oracle deployment entrypoint. Injection here is a security-sensitive

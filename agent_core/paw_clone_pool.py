@@ -1,3 +1,4 @@
+# agentos: standalone - Paw 分身池協調器 CLI
 """Paw Clone Pool: isolated git-worktree parallel execution for HephaestusPawWorker.
 
 Implements PAW-CLONE-01 & PAW-CLONE-02:
