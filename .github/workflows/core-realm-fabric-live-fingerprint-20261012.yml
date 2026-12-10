@@ -14,7 +14,7 @@ jobs:
     runs-on: [self-hosted, Linux, ARM64, oracle]
     timeout-minutes: 4
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: 2efc5d4c9db2267abf491806fe47b9901fc403b7
 

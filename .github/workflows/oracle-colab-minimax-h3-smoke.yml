@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Validate H3 smoke static safety contract without GPU
         run: python3 -m unittest discover -s tests -p test_oracle_colab_smoke_workflow.py -v
   smoke:

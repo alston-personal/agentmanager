@@ -22,7 +22,7 @@ jobs:
       SOURCE_REPOSITORY: alston-personal/studio-web
       SOURCE_SHA: 2e20cd20e620b1643c85ebe426466161b3a2264c
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Validate contract
         run: |

@@ -13,7 +13,7 @@ jobs:
       AGENT_DATA_ROOT: /home/ubuntu/agent-data
       PYTHONPATH: ${{ github.workspace }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Print selected live Node identities
         shell: bash
         run: |

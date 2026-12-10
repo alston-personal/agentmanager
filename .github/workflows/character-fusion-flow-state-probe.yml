@@ -17,7 +17,7 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: grep -Fq 'flow_state_probe=PASS' .github/workflows/character-fusion-flow-state-probe.yml
 
   probe:

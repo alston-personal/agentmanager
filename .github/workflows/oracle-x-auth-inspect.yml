@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -36,7 +36,7 @@ jobs:
       EXPECTED_USERNAME: ${{ inputs.expected_username }}
       RELAY_ROOT: /home/ubuntu/agent-data/runtime/action-relay
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Resolve current compatible Core head
         shell: bash
