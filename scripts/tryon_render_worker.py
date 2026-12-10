@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import base64
 import json
 import os
 import hashlib
 import inspect
 import io
+import sys
 import time
 import shutil
 import tempfile
@@ -15,6 +17,15 @@ from html.parser import HTMLParser
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+try:
+    from agent_core.env_store import get_env as _env_store_get
+except Exception:
+    _env_store_get = None
 
 from gradio_client import Client, handle_file
 from PIL import Image, ImageOps
@@ -35,6 +46,14 @@ ANY_ITEM_SPACE_IDS = [
     if value.strip()
 ]
 HF_TOKEN = (os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_TOKEN") or "").strip() or None
+TRYON_PROVIDER_MODE = os.environ.get("AGENTOS_TRYON_PROVIDER", "auto").strip().lower()
+NANO_BANANA_MODEL = (
+    os.environ.get("AGENTOS_TRYON_GEMINI_MODEL", "nano-banana-3").strip() or "nano-banana-3"
+)
+NANO_BANANA_ENDPOINT_BASE = os.environ.get(
+    "AGENTOS_TRYON_GEMINI_ENDPOINT",
+    "https://generativelanguage.googleapis.com/v1beta",
+).rstrip("/")
 DATA_ROOT = Path(os.environ.get("AGENT_DATA_ROOT", str(Path.home() / "agent-data"))).expanduser()
 JOB_DIR = DATA_ROOT / "projects" / "dressup-simulator" / "render_jobs" / "runtime"
 CURRENT_DIR = DATA_ROOT / "projects" / "dressup-simulator" / "current_outfits"
@@ -245,6 +264,110 @@ def output_path(result: Any) -> Path:
     if not path.exists() or path.stat().st_size < 1000:
         raise RuntimeError(f"try-on provider output missing or too small: {candidate}")
     return path
+
+
+def resolve_gemini_api_key() -> str | None:
+    for key_name in ("GEMINI_API_KEY", "GEMINI_API_PAID_KEY"):
+        val = (os.environ.get(key_name) or "").strip()
+        if val:
+            return val
+        if _env_store_get is not None:
+            try:
+                stored = (_env_store_get(key_name) or "").strip()
+                if stored:
+                    return stored
+            except Exception:
+                pass
+    return None
+
+
+def _load_image_b64(source: str, default_suffix: str) -> tuple[str, str, list[Path]]:
+    temp_paths: list[Path] = []
+    if source.startswith(("http://", "https://")):
+        local_path = download_input(source, default_suffix)
+        temp_paths.append(local_path)
+    else:
+        local_path = Path(source)
+        if not local_path.exists():
+            raise RuntimeError(f"image input missing: {source}")
+
+    with Image.open(local_path) as img:
+        buf = io.BytesIO()
+        img.convert("RGB").save(buf, format="JPEG", quality=92)
+        encoded = base64.b64encode(buf.getvalue()).decode("ascii")
+    return "image/jpeg", encoded, temp_paths
+
+
+def nano_banana_try_on(
+    person_source: str,
+    garment_url: str,
+    layer: str,
+    description: str,
+) -> tuple[str, str]:
+    api_key = resolve_gemini_api_key()
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY not configured for nano-banana-3")
+
+    temp_inputs: list[Path] = []
+    try:
+        person_mime, person_b64, p_temps = _load_image_b64(person_source, ".webp")
+        temp_inputs.extend(p_temps)
+        garment_mime, garment_b64, g_temps = _load_image_b64(garment_url, ".jpg")
+        temp_inputs.extend(g_temps)
+
+        prompt = (
+            f"Perform a precise virtual try-on for the {layer} layer ({description}). "
+            "Keep the exact person from the first image—preserving face identity, hair, "
+            "body proportions, pose, lighting, and clean studio background—and naturally "
+            "dress or equip them with the exact item from the second image with realistic "
+            "fabric draping and fit. Full body head-to-toe visible."
+        )
+        payload = {
+            "contents": [
+                {
+                    "role": "user",
+                    "parts": [
+                        {"text": prompt},
+                        {"inlineData": {"mimeType": person_mime, "data": person_b64}},
+                        {"inlineData": {"mimeType": garment_mime, "data": garment_b64}},
+                    ],
+                }
+            ],
+            "generationConfig": {
+                "responseModalities": ["IMAGE"],
+            },
+        }
+        url = f"{NANO_BANANA_ENDPOINT_BASE}/models/{NANO_BANANA_MODEL}:generateContent"
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": api_key,
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+
+        for candidate in body.get("candidates") or []:
+            parts = (candidate.get("content") or {}).get("parts") or []
+            for part in parts:
+                inline = part.get("inlineData") or part.get("inline_data")
+                if isinstance(inline, dict) and inline.get("data"):
+                    raw_bytes = base64.b64decode(inline["data"])
+                    fd, out_name = tempfile.mkstemp(prefix="mio-nb3-tryon-", suffix=".png")
+                    os.close(fd)
+                    out_path = Path(out_name)
+                    out_path.write_bytes(raw_bytes)
+                    return str(out_path), NANO_BANANA_MODEL
+        raise RuntimeError("nano-banana-3 response did not contain image data")
+    finally:
+        for path in temp_inputs:
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                pass
 
 
 def idm_try_on(person_source: str, garment_url: str, description: str, seed: int) -> str:
@@ -761,40 +884,67 @@ def process_job(path: Path, job: dict[str, Any]) -> None:
             continue
 
         try:
-            if layer in CLOTHING_SUPPORTED:
-                garment_name = str(item.get("name") or "garment") if isinstance(item, dict) else "garment"
-                description = f"{garment_name}; {CLOTHING_SUPPORTED[layer]}"
+            garment_name = str(item.get("name") or "garment") if isinstance(item, dict) else "garment"
+            layer_label = CLOTHING_SUPPORTED.get(layer) or ANY_ITEM_SUPPORTED.get(layer) or layer
+            description = f"{garment_name}; {layer_label}"
+
+            rendered_via_nb3 = False
+            if TRYON_PROVIDER_MODE != "legacy" and (
+                TRYON_PROVIDER_MODE == "nano-banana-3" or resolve_gemini_api_key()
+            ):
                 try:
-                    person_url = idm_try_on(person_url, source_url, description, seed_base + index)
-                    provider = "idm-vton-gradio-client"
-                    provider_space = SPACE_ID
-                except Exception as primary_exc:
-                    person_url, provider_space = inference_provider_reference_try_on(
+                    person_url, provider_space = nano_banana_try_on(
                         person_url,
                         source_url,
-                        CLOTHING_SUPPORTED[layer],
-                        seed_base + index,
+                        layer,
+                        description,
                     )
-                    provider = "hf-inference-provider-reference-edit"
+                    provider = "nano-banana-3-gemini-api"
+                    rendered_via_nb3 = True
+                except Exception as nb3_exc:
+                    if TRYON_PROVIDER_MODE == "nano-banana-3":
+                        raise
                     warnings.append(
                         {
                             "layer": layer,
-                            "code": "specialized_renderer_fallback",
-                            "message": f"{type(primary_exc).__name__}: {primary_exc}"[:700],
+                            "code": "nano_banana_fallback",
+                            "message": f"{type(nb3_exc).__name__}: {nb3_exc}"[:700],
                         }
                     )
-            else:
-                person_url, provider_space = omni_try_on(
-                    person_url,
-                    source_url,
-                    ANY_ITEM_SUPPORTED[layer],
-                    seed_base + index,
-                )
-                provider = (
-                    "qwen-image-2.1-reference-edit"
-                    if provider_space == QWEN_EDIT_SPACE_ID
-                    else "omnitry-gradio-client"
-                )
+
+            if not rendered_via_nb3:
+                if layer in CLOTHING_SUPPORTED:
+                    try:
+                        person_url = idm_try_on(person_url, source_url, description, seed_base + index)
+                        provider = "idm-vton-gradio-client"
+                        provider_space = SPACE_ID
+                    except Exception as primary_exc:
+                        person_url, provider_space = inference_provider_reference_try_on(
+                            person_url,
+                            source_url,
+                            CLOTHING_SUPPORTED[layer],
+                            seed_base + index,
+                        )
+                        provider = "hf-inference-provider-reference-edit"
+                        warnings.append(
+                            {
+                                "layer": layer,
+                                "code": "specialized_renderer_fallback",
+                                "message": f"{type(primary_exc).__name__}: {primary_exc}"[:700],
+                            }
+                        )
+                else:
+                    person_url, provider_space = omni_try_on(
+                        person_url,
+                        source_url,
+                        ANY_ITEM_SUPPORTED[layer],
+                        seed_base + index,
+                    )
+                    provider = (
+                        "qwen-image-2.1-reference-edit"
+                        if provider_space == QWEN_EDIT_SPACE_ID
+                        else "omnitry-gradio-client"
+                    )
 
             rendered_layers.append(layer)
             provider_outputs.append(

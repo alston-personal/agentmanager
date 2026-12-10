@@ -1516,6 +1516,8 @@ This accepts the diagnostic reader, not isolation, try-on or IMAGE publication.
 
 ### Mio canonical wardrobe planning (source candidate)
 
+`scripts/tryon_render_worker.py` now supports **Nano Banana 3** (`nano-banana-3` via Gemini API, resolved through `agent_core.env_store` and configurable via `AGENTOS_TRYON_PROVIDER` / `AGENTOS_TRYON_GEMINI_MODEL`) as the primary virtual try-on renderer for both clothing and accessory layers, with automatic fallback to the legacy IDM-VTON / OmniTry providers when `AGENTOS_TRYON_PROVIDER=auto`.
+
 `scripts/persona_wardrobe_sources.py` reuses the bounded reader above for internal
 outfit planning, post ideation and media readiness. It projects the existing
 garment owner's exact IDs and normalized layers into at most 24 safe planning
