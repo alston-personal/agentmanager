@@ -1,0 +1,58 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-20261210-HEAL-CRYSTALLIZER-ENERGY",
+  "goal": "新增通用 0-token 例外自癒包裝器 (heal_runner)、推理結晶為腳本技能 (script_crystallizer)，並於 BasePDCAWorker 內建角色自主心跳與可覆寫精力系統",
+  "risk_tier": "high",
+  "phase": "implementation",
+  "status": "in-progress",
+  "ready_for_implementation": true,
+  "review_status": "reviewed",
+  "reviewers": [
+    "alston",
+    "themis.command_steward"
+  ],
+  "evidence_refs": [
+    "tests/test_heal_runner.py",
+    "tests/test_script_crystallizer.py",
+    "tests/test_base_pdca_energy_heartbeat.py",
+    "tests/test_base_pdca_self_healing.py",
+    "scripts/documentation_reality_guard.py"
+  ],
+  "scope_inventory": [
+    "scripts/heal_runner.py 提供 CLI 與 @heal_on_error 通用 0-token 例外自癒包裝器",
+    "scripts/script_crystallizer.py 與 .agent/skills/script_crystallizer/SKILL.md 提供推理結晶為確定性腳本與測試骨架能力",
+    "agent_core/base_pdca.py 新增 Base Role 通用精力系統（ENERGY_COST_TABLE 可由子類覆寫）與角色自主心跳 tick()",
+    "docs/CURRENT_STATE.md 同步更新"
+  ],
+  "existing_capabilities": [
+    "沿用 agent_core/base_pdca.py 既有的 reason_with_llm() 與 Self-Healing Loop",
+    "沿用 agent_core/gui_worker_client.py 作為 LLM fallback 備援之一",
+    "維持既有 run_cycle() 介面完全向後相容，不破壞現有排程呼叫端"
+  ],
+  "authority_map": [
+    "GitHub protected branch 人工核准：合併權限（已獲人類明確授權合併）",
+    "Themis 律法官：變更合規與 Doc-Code 身心合一審計"
+  ],
+  "failure_modes": [
+    "heal_runner 遇例外時若所有 LLM CLI/GUI 均不可達，降級為 DEFERRED 並保留完整 traceback 至審計帳本，不阻塞也不擅自改寫線上腳本",
+    "BasePDCAWorker 精力耗盡時進入 SLEEPING_LOW_ENERGY 並依時間回復，不產生負精力或無窮迴圈"
+  ],
+  "unknowns": [
+    "既有 scripts/role_pdca_runner.py 仍直接呼叫 run_cycle()，後續可分批切換至 tick() 啟用全體角色自主心跳"
+  ],
+  "implementation_plan": [
+    "新增 scripts/heal_runner.py 與 tests/test_heal_runner.py",
+    "新增 .agent/skills/script_crystallizer/SKILL.md、scripts/script_crystallizer.py 與 tests/test_script_crystallizer.py",
+    "於 agent_core/base_pdca.py 加入精力與自主心跳並撰寫 tests/test_base_pdca_energy_heartbeat.py",
+    "更新 docs/CURRENT_STATE.md 並補齊本 Preflight 紀錄"
+  ],
+  "verification_plan": [
+    "python3 -m unittest tests.test_heal_runner tests.test_script_crystallizer tests.test_base_pdca_energy_heartbeat -v (PASS)",
+    "python3 -m unittest tests.test_base_pdca_self_healing -v (PASS)",
+    "python3 scripts/documentation_reality_guard.py --staged (PASS)",
+    "python3 scripts/systemic_engineering_preflight.py --base origin/main (PASS)"
+  ],
+  "rollback_plan": [
+    "run_cycle() 完全向後相容；若需全面回滾，執行 git revert 該 Squash commit 即可恢復原狀"
+  ]
+}
