@@ -20,7 +20,7 @@
   "existing_capabilities": [
     "沿用 agent_core/active_continuation.py 的 selector 與世代檢查、Distributed Gateway 的專案授權，以及既有 Web Bootstrap 介面。",
     "復用歷史提交 10134f138e36f30dc2427944e74a85e78f20ebc5 的兩個轉接模組，先比對契約與授權。沿用 Core 的 canonical_ir、remote_runtime 及 control_plane_client。",
-    "沿用 Oracle 發布與回執流程、既有 scoped principal、MCP 傳輸與服務名稱。舊工作樹中的 installer 及協定探測器只供比對，須先確認正式維護責任。"
+    "沿用 Oracle 發布與回執流程、既有 scoped principal、MCP 傳輸與服務名稱。舊工作樹的 install_chatgpt_cloud_node.sh 會寫入使用者服務單元、刷新 Control Plane 並重新啟動 MCP，不能直接當作單服務修復載體。其協定探測器只供比對，須先確認正式維護責任。"
   ],
   "authority_map": [
     "ONE 擁有有效的 project/index/IR 世代。Gateway 以帳戶 principal 驗證 project.read 與範圍。IR 寫入另須授權及觀察世代。",
@@ -34,7 +34,7 @@
     "回執須區分發布來源不符、本地服務未啟動、MCP 協定或授權失敗、公開傳輸或 DNS 問題及 Web GPT／Mio 驗收失敗。"
   ],
   "implementation_plan": [
-    "先確認 MCP 服務單元、覆寫檔及重新安裝入口的單一維護責任，選定可回滾的發布方式及候選與既有 Gateway 的相容界線。",
+    "先確認 MCP 服務單元、覆寫檔及重新安裝入口的單一維護責任，選定可回滾的發布方式及候選與既有 Gateway 的相容界線。審查須指出哪些步驟會變更服務、重啟 Control Plane 或觸及憑證配置，並保留既有憑證及帳戶範圍。",
     "經獨立設計審查後，在同一 PR 引用此預審，以套件模組方式啟動並收齊兩個轉接模組及來源。同步更新正式啟動入口與權威文件，不在發布節點直改不可變成品。",
     "實作審查須重新綁定候選提交。依明確授權部署後，先驗收 Oracle 本地服務，再檢查既有公開 MCP 傳輸，最後驗證兩個使用端。"
   ],
