@@ -1,0 +1,26 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-20261211-REALM-ACCOUNT-SWITCH",
+  "goal": "讓兩個獲授權的帳號能各自登入、切換帳號，並只看到各自獲授權的 Realm。",
+  "risk_tier": "high",
+  "phase": "design",
+  "status": "proposed",
+  "review_status": "pending",
+  "ready_for_implementation": false,
+  "scope_inventory": ["private/authenticated：/welcome、/my-one、帳號 Realm API", "共享 Dashboard OAuth 登入、登出及 callback 與 AgentOS Gateway"],
+  "existing_capabilities": ["沿用站點專屬 session cookie、OAuth provider+subject 與既有 Realm provisioning"],
+  "authority_map": ["OAuth 服務驗證身分，Gateway 以伺服器端授權決定 Realm，瀏覽器不得授予成員資格"],
+  "failure_modes": ["登出只清站內 cookie，供應商仍可能沿用上一帳號", "未建置或未授權的帳號無 Realm", "共享 OAuth 變更可能影響 Studio"],
+  "implementation_plan": ["先以兩個核准測試帳號確認問題發生在供應商選帳、站內 session 或 Realm 授權", "若確認是選帳缺口，僅在 AgentOS 明確切換流程請支援的供應商顯示選帳，保留 OAuth state 與回呼邊界", "沿用核准後的 Realm provisioning；缺少成員資格時顯示明確狀態，不回退到預設 Realm"],
+  "verification_plan": ["以兩個有不同 Realm 的核准測試帳號驗證獨立瀏覽器及同一瀏覽器 A 登出後登入 B", "驗證匿名、登出後與跨帳號讀取皆無 Realm 資料，並確認 Studio 登入不受影響", "正式驗收由 runtime node 提供部署回執，搭配實際 OAuth 瀏覽器證據"],
+  "node_transfer_plan": [
+    "在 /my-one 提供授權範圍內的 Windows 節點轉移指南，沿用 -SwitchRealm 暫存與既有本機切換腳本。未經端到端驗收前不提供網頁直接切換。",
+    "來源管理者與裝置操作者同意轉移，目的 Realm 管理者核准裝置入籍。先暫存並驗證目的 Realm，明確授權後才在裝置本機切換。",
+    "驗收拒絕未核准的目的端與重複切換，確認 Node ID 保留、目的端收到新心跳、故障會保留或恢復來源。目的端穩定後才由來源管理者撤銷舊授權。",
+    "節點轉移只變更裝置連線綁定，憑證留在裝置，歷史資料不隨節點轉移。"
+  ],
+  "rollback_plan": ["恢復前一個已驗證的 Dashboard 與 Gateway 發布組合，保留帳號授權與租戶資料", "節點切換沿用既有本機交易回滾與中斷協調；未驗證目的端前保留來源註冊"],
+  "unknowns": ["尚無受影響帳號的供應商、登入後畫面或實機回執；不能判定是選帳、session 或 provisioning"],
+  "reviewers": ["由獨立 Claw 搭配 ONE 可驗證審查回執"],
+  "evidence_refs": ["agent_core/companion_web.py", "agent_core/realm_provisioning.py", "dashboard/app/api/auth/logout/route.ts", "dashboard/app/api/auth/signin/[provider]/route.ts"]
+}
