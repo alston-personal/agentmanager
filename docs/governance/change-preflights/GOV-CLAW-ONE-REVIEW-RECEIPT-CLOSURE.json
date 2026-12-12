@@ -11,12 +11,12 @@
   "review_mode": "claw_one_receipt",
   "ready_for_implementation": false,
   "reviewers": [
-    "首次設計審查使用治理責任人於 #2483 核准的一次性人工審查流程。須指定已具該儲存庫審查權且與執行器作者 principal 及提交者帳戶均不同的審查者。",
-    "alstonhuang 對 268b7464a27acf728bac27416055138922739ddc 的需修改判定已納入本預審。該帳戶也出現在該提交的 GitHub 作者與提交者欄位，因此其意見可收為治理回饋，不能作為獨立通過證據。"
+    "首次設計審查使用治理責任人於 #2483 核准的一次性人工審查流程。依 #2426 以可信來源驗證 reviewer_principal 不在 author_principals，並綁定審查角色和會話。GitHub 提交帳戶僅代表外部操作身分，不要求每個執行器使用不同帳戶。",
+    "alstonhuang 對 268b7464a27acf728bac27416055138922739ddc 的需修改判定已納入修訂。GitHub 帳戶與提交署名相同只表示帳戶資料不足以區分作者及審查者的 principal；該判定原文為需修改，不能視為新版已通過。"
   ],
   "bootstrap_review": [
-    "核准來源為 #2483 的治理責任人留言 7644603006。一次性人工審查以本 PR 目前設計提交為唯一標的，待治理責任人指定非作者的具名 GitHub 審查者。",
-    "可接受的人工作業證據為指定審查者對該 head 正式提交 GitHub Review，判定及理由可讀，並由 GitHub Reviews API 回讀核准留言、審查者登入身分及權限、review commit_id、審查判定與完整預審摘要。提交變動須複審。",
+    "核准來源為 #2483 的治理責任人留言 7644603006。一次性人工審查以本 PR 目前設計提交為唯一標的；具名審查者須有治理授權及可與作者區分的 principal。",
+    "人工作業證據包含 GitHub Review 或經既有授權機制可回讀的具名判定，並綁定完整 head、預審摘要、判定與理由。GitHub 登入與操作紀錄作為佐證，尚須用可信的 ONE／執行紀錄驗證作者及審查 principal。若共享 GitHub 操作身分，需有可區分兩者的可信紀錄；若使用不同帳戶，仍須驗證 principal 與授權。提交變動須複審。",
     "此人工紀錄限於本案設計的啟動審查。不可代替正式 ONE 回執，不可單憑 GitHub Review 改動 ready_for_implementation，不授權 #2481、程式部署、合併或權限變更。正式證據要求若有調整，另由治理責任人記錄範圍與核准。"
   ],
   "receipt_commit_contract": [
@@ -64,10 +64,11 @@
     "以原受治理發布載體回退候選服務與配對驗證消費端，保留現有 ONE 資料與人工核准邊界。未決目標可在原入口與該代證據重新驗證後續跑；禁止藉回退接受舊格式 PASS。"
   ],
   "unknowns": [
-    "一次性人工審查的方式已核准；非作者的具名獨立審查者尚未指定，正式 ONE 可驗證回執亦待取得。本記錄不自行豁免現行實作門檻。",
+    "一次性人工審查的方式已核准；新版的獨立審查判定、作者與審查 principal 的可信連結、正式 ONE 可驗證回執均待取得。本記錄不自行豁免現行實作門檻。",
     "需由 ONE 責任人確認可信回執查詢、執行器 principal 綁定及 CI 消費端的實際授權方式。不得為補接線引入未審核的憑證或簽發授權。"
   ],
   "evidence_refs": [
+    "https://github.com/alston-personal/agentmanager/issues/2426",
     "https://github.com/alston-personal/agentmanager/pull/2483#issuecomment-7644603006",
     "https://github.com/alston-personal/agentmanager/pull/2483#issuecomment-7644773830",
     "https://github.com/alston-personal/agentmanager/issues/470#issuecomment-7573997982",
