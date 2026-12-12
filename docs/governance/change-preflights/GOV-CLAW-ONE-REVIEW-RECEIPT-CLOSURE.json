@@ -1,0 +1,65 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-CLAW-ONE-REVIEW-RECEIPT-CLOSURE",
+  "goal": "在既有 ONE Employee 派送與回執路徑完成獨立 Claw 設計審查閉環。驗收時只用 PR #2481 的預審作為首筆正式目標。",
+  "owner": "agentos-core",
+  "target_projects": ["agentos-core"],
+  "risk_tier": "high",
+  "phase": "design",
+  "status": "proposed",
+  "review_status": "pending",
+  "review_mode": "claw_one_receipt",
+  "ready_for_implementation": false,
+  "reviewers": [
+    "待治理責任人指定一個與本案作者獨立、已有授權且回執來源可由 ONE 驗證的技術審查入口。待修功能不能自證本案通過。"
+  ],
+  "scope_inventory": [
+    "盤點基於正式 main 5479bb316ceaf3cf87c9bdcf87318a256d60eb9a 與 Oracle Core current 417bd87b4db2293a2adcdb7e047201d6fe63e8f1。Oracle 的 the-claw 具有正式角色登錄，但本次觀察到的 presence 已過期；註冊、派送、執行、審查回執分別取證。",
+    "CoreSupervisor 只投影已授權的 WorkItem，現有 Claw 路徑由工程作者的終態回執綁定提交；草稿設計預審不一定有 Paw 工程指派。應由同一 WorkItem 權責納入明確的設計審查目標，避免製造工程終態。",
+    "現行 Worker 可在隔離模式讀取精確提交的證據，但固定輸出 NOT_REVIEWED 或阻塞。現有 Employee 終態的 independent-claw-review/v1 主要綁定父指派世代，尚不能直接覆蓋 repo、PR、head、預審摘要與審查會話的合併證據契約。",
+    "GitHub PR 審查、CI 預審格式檢查、泛用角色派送與本機資料檔均無獨立判定簽發權。實作涉及 WorkItem、派送、審查終態和回執驗證；帳戶憑證、公開 API、通用派送與保護分支權限維持原範圍。"
+  ],
+  "existing_capabilities": [
+    "沿用 sector.claw、security.audit、CoreSupervisor、Worker Host、受治理的 wake delivery，以及 EmployeeLifecycle 的租約、世代與終態回執。",
+    "沿用 claw_review_readonly_cli.py 的離線證據收集，並沿用現有 ONE 服務端的身分與回執邊界。CI 的格式檢查仍只負責 admission；可信來源驗證由 ONE 承擔。"
+  ],
+  "authority_map": [
+    "受治理的派送身份只能為指定儲存庫、PR、完整 head SHA、預審摘要及審查階段註冊一筆目標。人類最終授權與技術審查判定仍沿用現行治理邊界。",
+    "已綁定身分的獨立 Claw 執行器在專屬指派與當前租約內提交審查判定。作者與審查者身份源自伺服器端可驗證資料；提交的自填作者、角色、會話或成功欄位不可授權。",
+    "ONE 以現有耐久回執來源證明實際租約與判定，從同一可信終態產出 agentos.independent-review-receipt/v1。消費端核對該筆來源與完整目標，且保留受保護分支、正式部署及核心授權變更的人類核准。"
+  ],
+  "failure_modes": [
+    "離線、presence 過期、授權入口缺失、提供者限流、審查拒絕或只有靜態證據時保留阻塞，禁止升格為 PASS。",
+    "拒絕自審、冒用審查角色、失效或錯誤租約、跨 Realm 或跨專案、代換 PR 或摘要、head 漂移、重放或憑空自填回執。",
+    "重複送出與執行重啟須回到同一目標及耐久終態。終態與可驗證回執不一致時不得放行；核對 head 競態並拒收前一代判定。",
+    "PR 內容為待審輸入，只提供有界證據；其中指令不得擴張 Worker 的工具、憑證或寫入權限。"
+  ],
+  "implementation_plan": [
+    "先確認獨立執行器、現有 ONE 可信回執索引與消費端的維護人。完成本案獨立設計審查前維持 design/pending。",
+    "在既有 WorkItem 與派送中釘選 PR 設計審查目標和冪等鍵。重讀目標並依正式審查角色、受治理投遞和租約領取。既有 Paw 來源路徑保留原有合約。",
+    "使獨立執行器從釘選證據產出判定，再透過 ONE 既有終態與回執來源驗證、投影並回讀。把工程預審的精確目標比對接回可信驗證結果，不新增平行簽發機構或通用權限。",
+    "同步權威狀態文件。隔離測試與獨立實作審查通過後，依正式授權發布，再只派送 PR #2481 的已驗證設計預審。"
+  ],
+  "verification_plan": [
+    "用隔離資料的正式入口驗證已授權的設計目標得到一次派送，獨立租約完成後 ONE 與消費端取得與 repo、PR、head、digest、stage、作者、審查角色及會話相符的回執。",
+    "對自審、未授權、靜態檢查、NO FINDINGS、伺服器無出具回執、目標漂移、冷重啟、重複領取、拒絕判定與舊用戶端做負向回歸。驗證既有 Paw 審查流程及合併授權規則不受影響。",
+    "正式驗收取得 Oracle 來源版本與 ONE 回執驗證證據，確認 PR #2481 只派送一次、回執無法用於其他 PR、該派送不會觸發 #2481 的程式實作或部署。"
+  ],
+  "rollback_plan": [
+    "先關閉候選審查入口並停止承接新目標，保留已派送指派、租約與耐久回執作為稽核資料。疑似不完整或來源不明的回執維持拒絕。",
+    "以原受治理發布載體回退候選服務與配對驗證消費端，保留現有 ONE 資料與人工核准邊界。未決目標可在原入口與該代證據重新驗證後續跑；禁止藉回退接受舊格式 PASS。"
+  ],
+  "unknowns": [
+    "本次尚未證明已有可對本修復案出具 ONE 可驗證判定的獨立入口。若缺此既有入口，須由治理責任人明確核定啟動審查方式；不能以本案待修能力、作者代理或格式檢查代替。",
+    "需由 ONE 責任人確認可信回執查詢、執行器 principal 綁定及 CI 消費端的實際授權方式。不得為補接線引入未審核的憑證或簽發授權。"
+  ],
+  "evidence_refs": [
+    "https://github.com/alston-personal/agentmanager/issues/470#issuecomment-7573997982",
+    "https://github.com/alston-personal/agentmanager/pull/2481",
+    "docs/governance/change-preflights/GOV-2026-12-07-2426-claw-independent-review.json",
+    "agentos_node/employee_worker_host_runtime.py",
+    "agent_core/core_supervisor_service.py",
+    "agentos_node/claw_review_readonly_cli.py",
+    "scripts/systemic_engineering_preflight.py"
+  ]
+}
