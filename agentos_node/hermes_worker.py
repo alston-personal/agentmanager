@@ -48,10 +48,89 @@ def _is_hermes_assignment(assignment_id: str) -> bool:
     return assignment_id.startswith(prefix) and len(assignment_id) == len(prefix)+6 and assignment_id[len(prefix):].isdigit()
 
 
+_HERMES_DELIVERY_INDEX_CACHE: dict[Path, tuple[tuple[int, int, int, int], dict[tuple, list[Path]]]] = {}
+
+
+def _delivery_index_key(
+    *,
+    assignment_id: object,
+    wake_id: object,
+    node_id: object,
+    presence_id: object,
+    presence_generation: object,
+) -> tuple:
+    return (assignment_id, wake_id, node_id, presence_id, presence_generation)
+
+
+def _hermes_delivery_index(runtime_root: Path) -> dict[tuple, list[Path]]:
+    """Index Hermes awaiting_claim deliveries per directory generation for O(1) lookup.
+
+    Atomic evidence replacement changes directory metadata and invalidates the cache.
+    """
+    root = runtime_root.expanduser().resolve()
+    deliveries_dir = root / "supervisor" / "deliveries"
+    intents_dir = root / "supervisor" / "intents"
+    if not deliveries_dir.is_dir():
+        _HERMES_DELIVERY_INDEX_CACHE.pop(root, None)
+        return {}
+    try:
+        d_stat = deliveries_dir.stat()
+        i_stat = intents_dir.stat() if intents_dir.is_dir() else None
+    except OSError:
+        _HERMES_DELIVERY_INDEX_CACHE.pop(root, None)
+        return {}
+    generation = (
+        d_stat.st_mtime_ns,
+        d_stat.st_ctime_ns,
+        i_stat.st_mtime_ns if i_stat is not None else -1,
+        i_stat.st_ctime_ns if i_stat is not None else -1,
+    )
+    cached = _HERMES_DELIVERY_INDEX_CACHE.get(root)
+    if cached is not None and cached[0] == generation:
+        return cached[1]
+    index: dict[tuple, list[Path]] = {}
+    for path in sorted(deliveries_dir.glob("reconcile_*.json")):
+        try:
+            delivery = _read_json(path)
+            if (delivery.get("schema") != DELIVERY_STATE_SCHEMA
+                or delivery.get("status") != "awaiting_claim"
+                or delivery.get("employee_id") != EMPLOYEE
+                or delivery.get("transport") != EXPECTED_TRANSPORT
+                or delivery.get("authority_policy_id") != EXPECTED_AUTHORITY_POLICY
+                or delivery.get("capability") != WAKE_CAPABILITY
+                or delivery.get("dispatch_performed") is not True):
+                continue
+            reconcile_id = delivery.get("reconcile_id")
+            if not isinstance(reconcile_id, str) or path.stem != reconcile_id:
+                continue
+            if not delivery.get("task_id") or not delivery.get("wake_attempt_id"):
+                continue
+            key = _delivery_index_key(
+                assignment_id=delivery.get("assignment_id"),
+                wake_id=delivery.get("wake_id"),
+                node_id=delivery.get("node_id"),
+                presence_id=delivery.get("presence_id"),
+                presence_generation=delivery.get("presence_generation"),
+            )
+            index.setdefault(key, []).append(path)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    _HERMES_DELIVERY_INDEX_CACHE[root] = (generation, index)
+    return index
+
+
 def _verify_delivery(runtime_root: Path, capsule: dict, intent: dict) -> None:
     """Exact match against canonical S4 delivery and immutable Supervisor intent."""
+    key = _delivery_index_key(
+        assignment_id=capsule["assignment_id"],
+        wake_id=capsule["wake_id"],
+        node_id=capsule["node_id"],
+        presence_id=capsule["presence_id"],
+        presence_generation=capsule["presence_generation"],
+    )
+    candidates = _hermes_delivery_index(runtime_root).get(key, [])
     matches = 0
-    for path in sorted((runtime_root/"supervisor"/"deliveries").glob("reconcile_*.json")):
+    for path in candidates:
         try:
             delivery = _read_json(path)
             if (delivery.get("schema") != DELIVERY_STATE_SCHEMA
