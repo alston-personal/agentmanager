@@ -1,3 +1,12 @@
+## 2026-12-13 — Fix Hermes Worker Delivery Verification Rescan Loop (`agentos_node/hermes_worker.py`)
+
+1. **Directory-Generation Delivery Index Cache (`agentos_node/hermes_worker.py`)**:
+   - 為 `_verify_delivery()` 補上與 `product_employee_worker.py` 一致的目錄世代（`mtime_ns`/`ctime_ns`）索引快取 `_hermes_delivery_index()`，使 `agentos-employee-worker-host` 在 `supervisor/deliveries/` 累積數萬筆歷史紀錄時，穩態查詢由每輪 O(N) 全掃（實測約 19.7s / 輪、佔 46–50% CPU）降為 O(1) 查找，且目錄變動時自動失效重算。
+2. **Verification (`tests/test_hermes_worker_integration.py`)**:
+   - 新增 `test_verify_delivery_uses_directory_generation_cache`，驗證重複查詢命中快取不重讀、目錄新增檔案後自動失效重掃（6/6 PASS）。
+
+---
+
 ## 2026-12-10 — WBS-3 Phase 2: Mark 6 Standalone Coordinator/CLI Modules in `agent_core`
 
 1. **Standalone Declaration Convergence (`agent_core/`)**:

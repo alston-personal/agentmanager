@@ -91,5 +91,37 @@ class HermesWorkerIntegrationTests(unittest.TestCase):
             self.assertNotIn("--token",cmd)
             self.assertNotIn("--shell",cmd)
 
+    def test_verify_delivery_uses_directory_generation_cache(self):
+        from unittest import mock
+        from agentos_node import hermes_worker
+        with tempfile.TemporaryDirectory() as d:
+            rt = Path(d) / "runtime"
+            deliveries = rt / "supervisor" / "deliveries"
+            intents = rt / "supervisor" / "intents"
+            deliveries.mkdir(parents=True)
+            intents.mkdir(parents=True)
+            (deliveries / "reconcile_other.json").write_text(json.dumps({"status": "completed"}), encoding="utf-8")
+            cap = {
+                "assignment_id": BASE,
+                "wake_id": "wake-miss",
+                "node_id": "oracle",
+                "presence_id": "pres-1",
+                "presence_generation": 1,
+            }
+            hermes_worker._HERMES_DELIVERY_INDEX_CACHE.clear()
+            with mock.patch.object(hermes_worker, "_read_json", wraps=hermes_worker._read_json) as spy:
+                with self.assertRaises(PermissionError):
+                    hermes_worker._verify_delivery(rt, cap, {})
+                first_reads = spy.call_count
+                self.assertEqual(first_reads, 1)
+                with self.assertRaises(PermissionError):
+                    hermes_worker._verify_delivery(rt, cap, {})
+                self.assertEqual(spy.call_count, first_reads)
+                # Mutating directory metadata invalidates cache and triggers rescan
+                (deliveries / "reconcile_new.json").write_text(json.dumps({"status": "completed"}), encoding="utf-8")
+                with self.assertRaises(PermissionError):
+                    hermes_worker._verify_delivery(rt, cap, {})
+                self.assertGreater(spy.call_count, first_reads)
+
 if __name__=="__main__":
     unittest.main()
