@@ -1,3 +1,4 @@
+# agentos: standalone - 數位員工對話執行緒合約與狀態庫
 from __future__ import annotations
 
 import hashlib
