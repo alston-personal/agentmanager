@@ -82,7 +82,11 @@ def build_bootstrap_from_attachment(
     if not isinstance(raw_ir, dict):
         raise ValueError("attachment currentIR must be an object or null")
 
-    ir = CanonicalIR.from_dict(raw_ir)
+    ir_payload = dict(raw_ir)
+    if not ir_payload.get("project_id"):
+        ir_payload["project_id"] = project_id
+
+    ir = CanonicalIR.from_dict(ir_payload)
     if ir.project_id != project_id:
         raise ValueError("attachment currentIR project_id mismatch")
 
