@@ -1,0 +1,516 @@
+"""Cross-Node Knowledge Mesh Hub Snapshot Store (Phase 1: PLCA L1/L2/L3).
+
+Provides:
+- Fixed L1 Distilled IR schema validation & fail-closed secret/raw-L0 guards
+- Hub snapshot storage under ``$AGENT_DATA_ROOT/cross-node-mesh``
+- Version & content-hash deduplication with idempotent Callback Receipts
+- Offline-capable Hub L1/L2/L3 snapshot queries with ``[Node | Date | Layer]`` tags
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+L1_SCHEMA_VERSION = "agentos.mesh.l1-ir/v1"
+L2_SCHEMA_VERSION = "agentos.mesh.l2-delta/v1"
+L3_SCHEMA_VERSION = "agentos.mesh.l3-catalog/v1"
+RECEIPT_SCHEMA_VERSION = "agentos.mesh.receipt/v1"
+
+L1_REQUIRED_FIELDS = (
+    "ir_id",
+    "node_id",
+    "conv_id",
+    "project",
+    "updated_at",
+    "summary",
+    "decisions",
+    "lessons",
+    "todos",
+    "related_files",
+)
+
+L1_ALLOWED_FIELDS = set(L1_REQUIRED_FIELDS) | {"schema_version", "event_id", "sanitized"}
+L1_LIST_FIELDS = ("decisions", "lessons", "todos", "related_files")
+FORBIDDEN_RAW_KEYS = frozenset({"raw_transcript", "l0_raw", "raw_messages", "raw_dialog"})
+
+_SECRET_PATTERNS = (
+    re.compile(r"ghp_[A-Za-z0-9]{20,}"),
+    re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
+    re.compile(r"sk-[A-Za-z0-9]{20,}"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    re.compile(r"(?i)bearer\s+[A-Za-z0-9._-]{20,}"),
+)
+
+_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9._:@/-]{1,160}$")
+
+
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _safe_filename(value: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", value.strip())
+    if not cleaned or cleaned in (".", ".."):
+        raise ValueError(f"invalid identifier: {value!r}")
+    return cleaned[:160]
+
+
+def _atomic_write_json(path: Path, payload: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_suffix(path.suffix + f".tmp.{os.getpid()}")
+    tmp_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp_path, path)
+
+
+def _read_json(path: Path, default: Any) -> Any:
+    if not path.exists():
+        return default
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _check_no_secrets_or_raw_l0(obj: Any, *, field_path: str = "payload") -> None:
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            if str(key).lower() in FORBIDDEN_RAW_KEYS:
+                raise ValueError(f"forbidden L0 raw field in mesh payload: {key}")
+            _check_no_secrets_or_raw_l0(value, field_path=f"{field_path}.{key}")
+    elif isinstance(obj, list):
+        for idx, item in enumerate(obj):
+            _check_no_secrets_or_raw_l0(item, field_path=f"{field_path}[{idx}]")
+    elif isinstance(obj, str):
+        for pattern in _SECRET_PATTERNS:
+            if pattern.search(obj):
+                raise ValueError(f"unsanitized credential pattern detected in {field_path}")
+
+
+def _canonical_hash(payload: dict[str, Any]) -> str:
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def validate_l1_ir(payload: dict[str, Any], *, expected_node_id: str | None = None) -> dict[str, Any]:
+    """Validate and normalize an L1 Distilled IR payload against the fixed schema."""
+    if not isinstance(payload, dict):
+        raise ValueError("L1 IR payload must be a JSON object")
+    _check_no_secrets_or_raw_l0(payload)
+
+    unknown = set(payload.keys()) - L1_ALLOWED_FIELDS
+    if unknown:
+        raise ValueError(f"unexpected L1 IR fields: {sorted(unknown)}")
+
+    missing = [field for field in L1_REQUIRED_FIELDS if field not in payload]
+    if missing:
+        raise ValueError(f"missing required L1 IR fields: {missing}")
+
+    schema_version = str(payload.get("schema_version") or L1_SCHEMA_VERSION)
+    if schema_version != L1_SCHEMA_VERSION:
+        raise ValueError(f"unsupported L1 IR schema_version: {schema_version}")
+
+    normalized: dict[str, Any] = {"schema_version": L1_SCHEMA_VERSION}
+    for str_field in ("ir_id", "node_id", "conv_id", "project", "updated_at", "summary"):
+        value = payload.get(str_field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"L1 IR field {str_field!r} must be a non-empty string")
+        normalized[str_field] = value.strip()
+
+    if len(normalized["summary"]) > 8192:
+        raise ValueError("L1 IR summary exceeds 8192 characters (raw L0 dump is forbidden)")
+
+    for id_field in ("ir_id", "node_id", "conv_id"):
+        if not _SAFE_ID_RE.match(normalized[id_field]):
+            raise ValueError(f"L1 IR field {id_field!r} contains invalid characters")
+
+    if expected_node_id and normalized["node_id"] != expected_node_id:
+        raise PermissionError(
+            f"node_id mismatch: authenticated as {expected_node_id!r}, payload claims {normalized['node_id']!r}"
+        )
+
+    for list_field in L1_LIST_FIELDS:
+        items = payload.get(list_field)
+        if not isinstance(items, list):
+            raise ValueError(f"L1 IR field {list_field!r} must be a list of strings")
+        cleaned_items: list[str] = []
+        for idx, item in enumerate(items):
+            if not isinstance(item, str) or not item.strip():
+                raise ValueError(f"L1 IR field {list_field}[{idx}] must be a non-empty string")
+            cleaned_items.append(item.strip())
+        normalized[list_field] = cleaned_items
+
+    if "sanitized" in payload:
+        if not isinstance(payload["sanitized"], bool):
+            raise ValueError("L1 IR field 'sanitized' must be a boolean")
+        normalized["sanitized"] = payload["sanitized"]
+    else:
+        normalized["sanitized"] = True
+
+    if "event_id" in payload and payload["event_id"] is not None:
+        event_id = str(payload["event_id"]).strip()
+        if not event_id or not _SAFE_ID_RE.match(event_id):
+            raise ValueError("invalid event_id")
+        normalized["event_id"] = event_id
+
+    return normalized
+
+
+class CrossNodeMeshStore:
+    """Hub-side snapshot store for PLCA L1/L2/L3 cross-node knowledge mesh."""
+
+    def __init__(self, data_root: Path | str) -> None:
+        self.root = Path(data_root) / "cross-node-mesh"
+        self.l1_dir = self.root / "l1"
+        self.l2_dir = self.root / "l2"
+        self.l3_dir = self.root / "l3"
+        self.receipts_dir = self.root / "receipts"
+        self.l1_index_path = self.root / "l1_index.json"
+
+    def _record_receipt(
+        self,
+        *,
+        event_id: str,
+        node_id: str,
+        layer: str,
+        status: str,
+        content_hash: str,
+        extra: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        receipt = {
+            "schema_version": RECEIPT_SCHEMA_VERSION,
+            "event_id": event_id,
+            "node_id": node_id,
+            "layer": layer,
+            "status": status,
+            "content_hash": content_hash,
+            "received_at": _utc_now_iso(),
+        }
+        if extra:
+            receipt.update(extra)
+        _atomic_write_json(self.receipts_dir / f"{_safe_filename(event_id)}.json", receipt)
+        return receipt
+
+    def get_receipt(self, event_id: str) -> dict[str, Any] | None:
+        path = self.receipts_dir / f"{_safe_filename(event_id)}.json"
+        if not path.exists():
+            return None
+        return _read_json(path, None)
+
+    def ingest_l1(self, payload: dict[str, Any], *, authenticated_node_id: str) -> dict[str, Any]:
+        """Ingest an L1 Distilled IR with version/hash deduplication and callback receipt."""
+        event_id = str(payload.get("event_id") or "").strip()
+        if not event_id:
+            raise ValueError("event_id is required for cross-node L1 push")
+
+        normalized = validate_l1_ir(payload, expected_node_id=authenticated_node_id)
+        hash_material = {k: v for k, v in normalized.items() if k != "event_id"}
+        content_hash = _canonical_hash(hash_material)
+
+        node_id = normalized["node_id"]
+        ir_id = normalized["ir_id"]
+        key = f"{node_id}::{ir_id}"
+
+        index = _read_json(self.l1_index_path, {})
+        existing = index.get(key)
+        now = _utc_now_iso()
+
+        if existing and existing.get("content_hash") == content_hash:
+            return self._record_receipt(
+                event_id=event_id,
+                node_id=node_id,
+                layer="L1",
+                status="deduplicated",
+                content_hash=content_hash,
+                extra={"ir_id": ir_id, "project": normalized["project"], "version": existing.get("version", 1)},
+            )
+
+        version = int(existing.get("version", 0)) + 1 if existing else 1
+        stored_record = {
+            **normalized,
+            "content_hash": content_hash,
+            "version": version,
+            "hub_received_at": now,
+        }
+        l1_path = self.l1_dir / _safe_filename(node_id) / f"{_safe_filename(ir_id)}.json"
+        _atomic_write_json(l1_path, stored_record)
+
+        index[key] = {
+            "node_id": node_id,
+            "ir_id": ir_id,
+            "conv_id": normalized["conv_id"],
+            "project": normalized["project"],
+            "updated_at": normalized["updated_at"],
+            "hub_received_at": now,
+            "content_hash": content_hash,
+            "version": version,
+            "path": str(l1_path.relative_to(self.root)),
+        }
+        _atomic_write_json(self.l1_index_path, index)
+
+        return self._record_receipt(
+            event_id=event_id,
+            node_id=node_id,
+            layer="L1",
+            status="accepted",
+            content_hash=content_hash,
+            extra={"ir_id": ir_id, "project": normalized["project"], "version": version},
+        )
+
+    def ingest_l2_delta(self, payload: dict[str, Any], *, authenticated_node_id: str) -> dict[str, Any]:
+        """Ingest L2 lightweight index delta entries for offline search fallback."""
+        if not isinstance(payload, dict):
+            raise ValueError("L2 delta payload must be a JSON object")
+        _check_no_secrets_or_raw_l0(payload)
+
+        event_id = str(payload.get("event_id") or "").strip()
+        if not event_id or not _SAFE_ID_RE.match(event_id):
+            raise ValueError("valid event_id is required for cross-node L2 push")
+
+        node_id = str(payload.get("node_id") or authenticated_node_id).strip()
+        if node_id != authenticated_node_id:
+            raise PermissionError(f"node_id mismatch: {node_id!r} != {authenticated_node_id!r}")
+
+        entries = payload.get("entries")
+        if not isinstance(entries, list):
+            raise ValueError("L2 delta 'entries' must be a list")
+
+        updated_at = str(payload.get("updated_at") or _utc_now_iso()).strip()
+        l2_path = self.l2_dir / f"{_safe_filename(node_id)}.json"
+        existing_doc = _read_json(l2_path, {"node_id": node_id, "entries": {}, "last_sync_at": None})
+        entry_map: dict[str, dict[str, Any]] = dict(existing_doc.get("entries") or {})
+
+        accepted_count = 0
+        dedup_count = 0
+        for idx, raw_entry in enumerate(entries):
+            if not isinstance(raw_entry, dict):
+                raise ValueError(f"L2 entry[{idx}] must be an object")
+            ir_id = str(raw_entry.get("ir_id") or "").strip()
+            project = str(raw_entry.get("project") or "").strip()
+            snippet = str(raw_entry.get("summary_snippet") or raw_entry.get("summary") or "").strip()
+            if not ir_id or not project or not snippet:
+                raise ValueError(f"L2 entry[{idx}] requires ir_id, project, and summary_snippet")
+            keywords = raw_entry.get("keywords") or []
+            if not isinstance(keywords, list):
+                raise ValueError(f"L2 entry[{idx}].keywords must be a list")
+            cleaned = {
+                "ir_id": ir_id,
+                "conv_id": str(raw_entry.get("conv_id") or "").strip(),
+                "project": project,
+                "summary_snippet": snippet[:1024],
+                "keywords": [str(k).strip() for k in keywords if str(k).strip()],
+                "updated_at": str(raw_entry.get("updated_at") or updated_at).strip(),
+            }
+            entry_hash = _canonical_hash(cleaned)
+            prev = entry_map.get(ir_id)
+            if prev and prev.get("content_hash") == entry_hash:
+                dedup_count += 1
+                continue
+            entry_map[ir_id] = {**cleaned, "content_hash": entry_hash}
+            accepted_count += 1
+
+        now = _utc_now_iso()
+        new_doc = {
+            "schema_version": L2_SCHEMA_VERSION,
+            "node_id": node_id,
+            "updated_at": updated_at,
+            "last_sync_at": now,
+            "entries": entry_map,
+        }
+        _atomic_write_json(l2_path, new_doc)
+
+        content_hash = _canonical_hash({"node_id": node_id, "entries": entries})
+        status = "deduplicated" if accepted_count == 0 and dedup_count > 0 else "accepted"
+        return self._record_receipt(
+            event_id=event_id,
+            node_id=node_id,
+            layer="L2",
+            status=status,
+            content_hash=content_hash,
+            extra={"accepted_entries": accepted_count, "deduplicated_entries": dedup_count},
+        )
+
+    def ingest_l3_catalog(self, payload: dict[str, Any], *, authenticated_node_id: str) -> dict[str, Any]:
+        """Ingest an Edge Node's L3 project catalog snapshot."""
+        if not isinstance(payload, dict):
+            raise ValueError("L3 catalog payload must be a JSON object")
+        _check_no_secrets_or_raw_l0(payload)
+
+        event_id = str(payload.get("event_id") or "").strip()
+        if not event_id or not _SAFE_ID_RE.match(event_id):
+            raise ValueError("valid event_id is required for cross-node L3 push")
+
+        node_id = str(payload.get("node_id") or authenticated_node_id).strip()
+        if node_id != authenticated_node_id:
+            raise PermissionError(f"node_id mismatch: {node_id!r} != {authenticated_node_id!r}")
+
+        projects = payload.get("projects")
+        if not isinstance(projects, list):
+            raise ValueError("L3 catalog 'projects' must be a list")
+
+        normalized_projects: list[dict[str, Any]] = []
+        for idx, item in enumerate(projects):
+            if not isinstance(item, dict) or not str(item.get("project") or "").strip():
+                raise ValueError(f"L3 projects[{idx}] must be an object with non-empty 'project'")
+            normalized_projects.append(
+                {
+                    "project": str(item["project"]).strip(),
+                    "ir_count": int(item.get("ir_count") or 0),
+                    "latest_ir_id": str(item.get("latest_ir_id") or "").strip(),
+                    "latest_updated_at": str(item.get("latest_updated_at") or "").strip(),
+                    "topics": [str(t).strip() for t in (item.get("topics") or []) if str(t).strip()],
+                }
+            )
+
+        updated_at = str(payload.get("updated_at") or _utc_now_iso()).strip()
+        content_hash = _canonical_hash({"node_id": node_id, "projects": normalized_projects})
+        l3_path = self.l3_dir / f"{_safe_filename(node_id)}.json"
+        existing = _read_json(l3_path, None)
+        now = _utc_now_iso()
+
+        if existing and existing.get("content_hash") == content_hash:
+            existing["last_sync_at"] = now
+            _atomic_write_json(l3_path, existing)
+            return self._record_receipt(
+                event_id=event_id,
+                node_id=node_id,
+                layer="L3",
+                status="deduplicated",
+                content_hash=content_hash,
+                extra={"project_count": len(normalized_projects)},
+            )
+
+        doc = {
+            "schema_version": L3_SCHEMA_VERSION,
+            "node_id": node_id,
+            "updated_at": updated_at,
+            "last_sync_at": now,
+            "content_hash": content_hash,
+            "projects": normalized_projects,
+        }
+        _atomic_write_json(l3_path, doc)
+        return self._record_receipt(
+            event_id=event_id,
+            node_id=node_id,
+            layer="L3",
+            status="accepted",
+            content_hash=content_hash,
+            extra={"project_count": len(normalized_projects)},
+        )
+
+    def query_l3_catalog(self, *, project: str | None = None, node_id: str | None = None) -> dict[str, Any]:
+        """Return global L3 catalog merged across all synced nodes."""
+        nodes: list[dict[str, Any]] = []
+        if self.l3_dir.exists():
+            for path in sorted(self.l3_dir.glob("*.json")):
+                doc = _read_json(path, {})
+                if not doc:
+                    continue
+                if node_id and doc.get("node_id") != node_id:
+                    continue
+                projects = list(doc.get("projects") or [])
+                if project:
+                    projects = [p for p in projects if p.get("project") == project]
+                    if not projects:
+                        continue
+                nodes.append(
+                    {
+                        "node_id": doc.get("node_id"),
+                        "updated_at": doc.get("updated_at"),
+                        "last_sync_at": doc.get("last_sync_at"),
+                        "projects": projects,
+                    }
+                )
+        return {
+            "schema_version": L3_SCHEMA_VERSION,
+            "node_count": len(nodes),
+            "nodes": nodes,
+        }
+
+    def query_l1_snapshots(
+        self,
+        *,
+        project: str | None = None,
+        node_id: str | None = None,
+        ir_id: str | None = None,
+        conv_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Query Hub L1 snapshots (offline-capable) with [Node | Date | Layer] source tags."""
+        index = _read_json(self.l1_index_path, {})
+        results: list[dict[str, Any]] = []
+        for meta in index.values():
+            if project and meta.get("project") != project:
+                continue
+            if node_id and meta.get("node_id") != node_id:
+                continue
+            if ir_id and meta.get("ir_id") != ir_id:
+                continue
+            if conv_id and meta.get("conv_id") != conv_id:
+                continue
+            record_path = self.root / str(meta.get("path") or "")
+            if not record_path.exists():
+                continue
+            record = _read_json(record_path, {})
+            date_label = str(record.get("updated_at") or "")[:10]
+            results.append(
+                {
+                    **record,
+                    "source_tag": f"[{record.get('node_id')} | {date_label} | L1-Hub-Snapshot]",
+                    "last_sync_at": record.get("hub_received_at"),
+                }
+            )
+        results.sort(key=lambda item: str(item.get("updated_at") or ""), reverse=True)
+        return results
+
+    def query_l2_snapshots(
+        self,
+        *,
+        query: str = "",
+        project: str | None = None,
+        node_id: str | None = None,
+        top_k: int = 10,
+    ) -> list[dict[str, Any]]:
+        """Search Hub L2 index snapshots (offline-capable) with [Node | Date | Layer] source tags."""
+        terms = [t.lower() for t in query.split() if t.strip()]
+        hits: list[tuple[int, str, dict[str, Any]]] = []
+        if not self.l2_dir.exists():
+            return []
+        for path in sorted(self.l2_dir.glob("*.json")):
+            doc = _read_json(path, {})
+            doc_node = str(doc.get("node_id") or "")
+            if node_id and doc_node != node_id:
+                continue
+            last_sync_at = doc.get("last_sync_at")
+            for entry in (doc.get("entries") or {}).values():
+                if project and entry.get("project") != project:
+                    continue
+                haystack = " ".join(
+                    [
+                        str(entry.get("project") or ""),
+                        str(entry.get("summary_snippet") or ""),
+                        " ".join(entry.get("keywords") or []),
+                    ]
+                ).lower()
+                if terms:
+                    score = sum(1 for term in terms if term in haystack)
+                    if score == 0:
+                        continue
+                else:
+                    score = 1
+                date_label = str(entry.get("updated_at") or "")[:10]
+                hits.append(
+                    (
+                        score,
+                        str(entry.get("updated_at") or ""),
+                        {
+                            **entry,
+                            "node_id": doc_node,
+                            "source_tag": f"[{doc_node} | {date_label} | L2-Hub-Snapshot]",
+                            "last_sync_at": last_sync_at,
+                        },
+                    )
+                )
+        hits.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        return [item[2] for item in hits[: max(1, min(top_k, 100))]]

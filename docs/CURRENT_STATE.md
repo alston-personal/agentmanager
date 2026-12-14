@@ -1,3 +1,15 @@
+## 2026-12-14 — Cross-Node Knowledge Mesh Phase 1: PLCA L1/L2/L3 Hub Snapshot Store & Realm Endpoints
+
+1. **Fixed L1 Distilled IR Schema (`docs/schemas/cross_node_mesh_l1_ir.schema.json`)**:
+   - 定稿 `agentos.mesh.l1-ir/v1` JSON Schema（必填欄位：`ir_id`, `node_id`, `conv_id`, `project`, `updated_at`, `summary`, `decisions`, `lessons`, `todos`, `related_files`），並於 `agent_core/cross_node_mesh.py` 實作 Fail-Closed 驗證，拒絕 L0 原始對話欄位（`raw_transcript`/`l0_raw` 等）與未脫敏憑證模式。
+2. **Hub Snapshot Store & Realm Fabric Endpoints (`agent_core/cross_node_mesh.py`, `agent_core/realm_server.py`)**:
+   - 新增 `CrossNodeMeshStore`（儲存於 `$AGENT_DATA_ROOT/cross-node-mesh/`），支援原子寫入、內容雜湊與版本去重、以及冪等 Callback Receipt（`agentos.mesh.receipt/v1`）。
+   - 於 `RealmRequestHandler` 新增受 Node Bearer Token 驗證之接收與離線查詢端點：`POST /v1/mesh/l1`、`POST /v1/mesh/l2`、`POST /v1/mesh/l3`、`GET /v1/mesh/catalog`、`GET /v1/mesh/snapshots/l1`、`GET /v1/mesh/snapshots/l2`、`GET /v1/mesh/receipts`，所有快照查詢均附帶 `[Node | Date | Layer]` 來源標籤與 `last_sync_at`。
+3. **Verification (`tests/test_cross_node_mesh.py`)**:
+   - 單元測試覆蓋 L1 版本去重、L0/密鑰攔截、L2/L3 離線查詢與 Realm HTTP 端到端認證往返（4/4 PASS）。
+
+---
+
 ## 2026-12-13 — Fix Hermes Worker Delivery Verification Rescan Loop (`agentos_node/hermes_worker.py`)
 
 1. **Directory-Generation Delivery Index Cache (`agentos_node/hermes_worker.py`)**:
