@@ -126,6 +126,61 @@ def _audit_path() -> Path:
     return root / "runtime" / "antigravity-preinvocation-last.json"
 
 
+def _seen_path(data_root: Path) -> Path:
+    explicit = str(os.environ.get("AGENTOS_PREINVOCATION_SEEN_PATH") or "").strip()
+    if explicit:
+        return Path(explicit).expanduser()
+    return data_root / "runtime" / "antigravity-preinvocation-seen.json"
+
+
+def _load_seen_map(path: Path) -> dict[str, dict[str, Any]]:
+    try:
+        if path.is_symlink() or not path.exists():
+            return {}
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except Exception:
+        return {}
+
+
+def _is_already_hydrated(conv_hash: str | None, signature: str, seen_path: Path) -> bool:
+    if not conv_hash:
+        return False
+    entry = _load_seen_map(seen_path).get(conv_hash)
+    return isinstance(entry, dict) and entry.get("signature") == signature
+
+
+def _record_hydrated(conv_hash: str | None, signature: str, seen_path: Path) -> None:
+    if not conv_hash or seen_path.is_symlink():
+        return
+    try:
+        seen = _load_seen_map(seen_path)
+        seen[conv_hash] = {"signature": signature, "recorded_at": _now()}
+        # Keep bounded to the most recent 200 conversations.
+        if len(seen) > 200:
+            ordered = sorted(
+                seen.items(),
+                key=lambda item: str((item[1] or {}).get("recorded_at") or ""),
+            )
+            seen = dict(ordered[-200:])
+        seen_path.parent.mkdir(parents=True, exist_ok=True)
+        fd, raw = tempfile.mkstemp(prefix=".antigravity-seen-", suffix=".tmp", dir=str(seen_path.parent))
+        tmp = Path(raw)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                os.fchmod(handle.fileno(), 0o640)
+                json.dump(seen, handle, ensure_ascii=False, sort_keys=True)
+                handle.write("\n")
+                handle.flush()
+            os.replace(tmp, seen_path)
+            tmp = None
+        finally:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
+    except Exception:
+        pass
+
+
 def _conversation_hash(value: Any) -> str | None:
     raw = str(value or "").strip()
     if not raw:
@@ -254,12 +309,18 @@ def build_injection(
             f"canonical={index_id}/{canonical_ir_id}"
         )
 
-    ir = _compact_ir(result, execution_head, canonical_ir, index_id)
-    executor_class, identity_bound = _executor_identity(payload.get("modelName"))
     resolved_data_root = (
         getattr(one, "data_root", None)
         or Path(os.environ.get("AGENT_DATA_ROOT", "/home/ubuntu/agent-data"))
     )
+    conv_hash = _conversation_hash(payload.get("conversationId"))
+    ir_signature = f"{project_id}|{selector_index}|{selector_ir}"
+    seen_file = _seen_path(resolved_data_root)
+    if _is_already_hydrated(conv_hash, ir_signature, seen_file):
+        return {}
+
+    ir = _compact_ir(result, execution_head, canonical_ir, index_id)
+    executor_class, identity_bound = _executor_identity(payload.get("modelName"))
     query_intent = str(
         payload.get("userPrompt")
         or payload.get("prompt")
@@ -303,6 +364,7 @@ def build_injection(
         "executor_identity_bound=false, do not guess the executor identity.\n"
         + json.dumps(envelope, ensure_ascii=False, sort_keys=True)
     )
+    _record_hydrated(conv_hash, ir_signature, seen_file)
     return {"injectSteps": [{"ephemeralMessage": message}]}
 
 

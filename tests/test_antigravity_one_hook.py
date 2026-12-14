@@ -199,6 +199,54 @@ class AntigravityOneHookTests(unittest.TestCase):
         one_error = OneGatewayError("one_http_503")
         self.assertEqual(_safe_failure_code(one_error), "one_http_503")
 
+    def test_same_conversation_and_same_ir_dedupes_subsequent_turns(self):
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            seen_path = Path(tmpdir) / "seen.json"
+            with mock.patch.dict(os.environ, {"AGENTOS_PREINVOCATION_SEEN_PATH": str(seen_path)}):
+                first = build_injection(
+                    {"invocationNum": 0, "conversationId": "conv-dedupe-1", "modelName": "gemini-4-neon-low"},
+                    FakeGateway(),
+                    selector=selector(),
+                )
+                self.assertIn("injectSteps", first)
+
+                # Antigravity resets invocationNum=0 on every user turn; same conversation + same IR must skip.
+                second = build_injection(
+                    {"invocationNum": 0, "conversationId": "conv-dedupe-1", "modelName": "gemini-4-neon-low"},
+                    FakeGateway(),
+                    selector=selector(),
+                )
+                self.assertEqual(second, {})
+
+                # A different conversation still hydrates normally.
+                other_conv = build_injection(
+                    {"invocationNum": 0, "conversationId": "conv-dedupe-2", "modelName": "gemini-4-neon-low"},
+                    FakeGateway(),
+                    selector=selector(),
+                )
+                self.assertIn("injectSteps", other_conv)
+
+                # Same conversation re-hydrates when the IR generation advances.
+                class NextIrGateway(FakeGateway):
+                    def resolve(self, project):
+                        res = super().resolve(project)
+                        res["execution_head"]["index_id"] = "idx-next"
+                        res["continuation"]["canonical_ir"]["index_id"] = "idx-next"
+                        res["continuation"]["canonical_ir"]["ir_id"] = "ir-next"
+                        return res
+
+                advanced = build_injection(
+                    {"invocationNum": 0, "conversationId": "conv-dedupe-1", "modelName": "gemini-4-neon-low"},
+                    NextIrGateway(),
+                    selector=selector(index_id="idx-next", ir_id="ir-next"),
+                )
+                self.assertIn("injectSteps", advanced)
+
 
 if __name__ == "__main__":
     unittest.main()
