@@ -1049,6 +1049,21 @@ class RealmRequestHandler(BaseHTTPRequestHandler):
             code = HTTPStatus.INTERNAL_SERVER_ERROR
         self._send(int(code), {'ok': False, 'error': f'{type(exc).__name__}: {exc}'})
 
+    def _mesh_store(self):
+        from agent_core.cross_node_mesh import CrossNodeMeshStore
+
+        env_root = os.environ.get('AGENT_DATA_ROOT')
+        data_root = Path(env_root) if env_root else self.fabric.path.parent.parent
+        return CrossNodeMeshStore(data_root)
+
+    def _authenticate_mesh_reader(self, query: dict[str, list[str]]) -> str:
+        node_id = (query.get('caller_node_id') or query.get('auth_node_id') or [''])[0].strip()
+        if node_id:
+            self.fabric.authenticate(node_id, self._bearer())
+            return node_id
+        self._authorize_controller()
+        return 'controller'
+
     def do_GET(self) -> None:  # noqa: N802
         try:
             parsed = urlparse(self.path)
@@ -1083,6 +1098,53 @@ class RealmRequestHandler(BaseHTTPRequestHandler):
                 receipt = self.fabric.get_receipt(task_id)
                 if receipt is None:
                     self._send(404, {'ok': False, 'error': f'receipt not found for task_id: {task_id}'})
+                else:
+                    self._send(200, {'ok': True, 'receipt': receipt})
+                return
+            if parsed.path == '/v1/mesh/catalog':
+                query = parse_qs(parsed.query)
+                self._authenticate_mesh_reader(query)
+                project = (query.get('project') or [''])[0].strip() or None
+                node_id = (query.get('node_id') or [''])[0].strip() or None
+                catalog = self._mesh_store().query_l3_catalog(project=project, node_id=node_id)
+                self._send(200, {'ok': True, 'catalog': catalog})
+                return
+            if parsed.path == '/v1/mesh/snapshots/l1':
+                query = parse_qs(parsed.query)
+                self._authenticate_mesh_reader(query)
+                items = self._mesh_store().query_l1_snapshots(
+                    project=(query.get('project') or [''])[0].strip() or None,
+                    node_id=(query.get('node_id') or [''])[0].strip() or None,
+                    ir_id=(query.get('ir_id') or [''])[0].strip() or None,
+                    conv_id=(query.get('conv_id') or [''])[0].strip() or None,
+                )
+                self._send(200, {'ok': True, 'layer': 'L1', 'count': len(items), 'items': items})
+                return
+            if parsed.path == '/v1/mesh/snapshots/l2':
+                query = parse_qs(parsed.query)
+                self._authenticate_mesh_reader(query)
+                top_k_raw = (query.get('top_k') or ['10'])[0]
+                try:
+                    top_k = int(top_k_raw)
+                except ValueError:
+                    raise ValueError('top_k must be an integer')
+                items = self._mesh_store().query_l2_snapshots(
+                    query=(query.get('q') or [''])[0],
+                    project=(query.get('project') or [''])[0].strip() or None,
+                    node_id=(query.get('node_id') or [''])[0].strip() or None,
+                    top_k=top_k,
+                )
+                self._send(200, {'ok': True, 'layer': 'L2', 'count': len(items), 'items': items})
+                return
+            if parsed.path == '/v1/mesh/receipts':
+                query = parse_qs(parsed.query)
+                self._authenticate_mesh_reader(query)
+                event_id = (query.get('event_id') or [''])[0].strip()
+                if not event_id:
+                    raise ValueError('event_id query parameter is required')
+                receipt = self._mesh_store().get_receipt(event_id)
+                if receipt is None:
+                    self._send(404, {'ok': False, 'error': f'mesh receipt not found for event_id: {event_id}'})
                 else:
                     self._send(200, {'ok': True, 'receipt': receipt})
                 return
@@ -1300,6 +1362,22 @@ class RealmRequestHandler(BaseHTTPRequestHandler):
                 body = self._json_body()
                 token = self._bearer()
                 receipt = self.fabric.record_receipt(body, token)
+                self._send(200, {'ok': True, 'receipt': receipt})
+                return
+            if parsed.path in ('/v1/mesh/l1', '/v1/mesh/l2', '/v1/mesh/l3'):
+                body = self._json_body()
+                token = self._bearer()
+                node_id = str(body.get('node_id') or '').strip()
+                if not node_id:
+                    raise ValueError('node_id is required')
+                self.fabric.authenticate(node_id, token)
+                store = self._mesh_store()
+                if parsed.path == '/v1/mesh/l1':
+                    receipt = store.ingest_l1(body, authenticated_node_id=node_id)
+                elif parsed.path == '/v1/mesh/l2':
+                    receipt = store.ingest_l2_delta(body, authenticated_node_id=node_id)
+                else:
+                    receipt = store.ingest_l3_catalog(body, authenticated_node_id=node_id)
                 self._send(200, {'ok': True, 'receipt': receipt})
                 return
             if parsed.path in ('/v1/tasks', '/v1/delegation/request'):
