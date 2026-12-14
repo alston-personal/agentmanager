@@ -1,3 +1,8 @@
+## 2026-12-10 — WBS-3 Phase 3: Complete Standalone Convergence for Final 13 `agent_core` Modules
+
+1. **Standalone Declaration Convergence (`agent_core/`)**:
+   - 為剩餘 13 個獨立合約／閘門／索引庫模組補上 `# agentos: standalone` 標記：`ai_client.py`、`deployment_capability.py`、`dual_agent_gate.py`、`employee_autonomy_gate.py`、`employee_realm_mailbox.py`、`employee_threads.py`、`engineering_authority.py`、`gaia_creation_gate.py`、`gaia_work_handoff.py`、`hermes_handoff.py`、`knowledge_relation_index.py`、`one_uplift.py`、`product_experience.py`。
+   - `scripts/wiring_guard.py --all` 全量未接線模組數由 `13` 歸零至 `0`（`PASS`），正式完成 WBS-3 歷史未接線模組收斂。
 ## 2026-12-14 — Cross-Node Knowledge Mesh Phase 1: PLCA L1/L2/L3 Hub Snapshot Store & Realm Endpoints
 
 1. **Fixed L1 Distilled IR Schema (`docs/schemas/cross_node_mesh_l1_ir.schema.json`)**:

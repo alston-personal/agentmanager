@@ -1,3 +1,4 @@
+# agentos: standalone - 雙代理共識審查閘門庫（DUAL-01）
 """Dual-Agent Consensus Gate with Dynamic Model Catalog (DUAL-01).
 
 Design Principles:
