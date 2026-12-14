@@ -52,7 +52,9 @@
    - 在 3 個入口腳本最上方調整 `sys.path`，確保 repo root 優先並排除 `scripts/` 目錄，避免 `scripts/agentos_node.py` 遮蔽根目錄的 `agentos_node/` 套件。
 3. **Structured `agentos_task` 404 Handling (`agentos_node/mcp_read_tools.py`)**:
    - `get_task()` 攔截 Control Plane `HTTP 404 (not_found)`，改回傳結構化 `{"found": false, "status": "not_found", "task_id": ..., "error": "not_found", "http_status": 404}`，避免未處理例外被 MCP 連接器誤轉為 `INVALID_ARGUMENT`。
-4. **Verification**:
+4. **ONE `currentIR` `project_id` Fallback in `agentos_resume` (`agentos_node/chatgpt_web_node.py`)**:
+   - `build_bootstrap_from_attachment()` 在 `state.currentIR` 未內嵌 `project_id`（ONE `agentos.ir/v1` 外層結構）時，以淺拷貝補上外層已驗證之 `project_id` 再交由 `CanonicalIR.from_dict()` 驗證；若 `currentIR` 已含 `project_id` 仍嚴格拒絕跨專案 mismatch。
+5. **Verification**:
    - `python3 -m unittest tests.test_adopted_distributed_entrypoints -v` 通過；`documentation_reality_guard.py --worktree` 通過。
 
 ---

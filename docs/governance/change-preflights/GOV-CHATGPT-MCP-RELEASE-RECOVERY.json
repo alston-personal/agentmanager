@@ -9,25 +9,25 @@
   "review_status": "reviewed",
   "review_mode": "claw_one_receipt",
   "reviewers": [
-    "sector.claw (independent research subagent session 33cfa675-5f92-4c5f-b9ca-b5a6fc3b94cb)"
+    "sector.claw (independent research subagent session 58a207e6-5dbe-42a6-a9e5-6a332d5c9cb0)"
   ],
   "review_receipt": {
     "schema": "agentos.independent-review-receipt/v1",
-    "receipt_id": "rcpt-claw-pr2493-20261214T030026Z",
+    "receipt_id": "rcpt-claw-pr2496-20261214T084359Z",
     "repo": "alston-personal/agentmanager",
-    "pr_number": 2493,
-    "head_sha": "916ac6c4a5ef596bd49b2c96f2d87ac62ab0070d",
-    "preflight_digest": "sha256:cb9699422197fca90a0626d07e2ea6c46f5f22a3ca5a2a4e778bca97d8856d81",
-    "reviewer_principal": "sector.claw/research-subagent-33cfa675",
+    "pr_number": 2496,
+    "head_sha": "334e766f5a666ba8b9d9e09420a7d4e461a1b79c",
+    "preflight_digest": "sha256:5917caf5f50e4c05e7544daf453e97be30a437acf13229726f0a6e69ccd4df4b",
+    "reviewer_principal": "sector.claw/research-subagent-58a207e6",
     "reviewer_role": "sector.claw",
-    "reviewer_session_id": "33cfa675-5f92-4c5f-b9ca-b5a6fc3b94cb",
+    "reviewer_session_id": "58a207e6-5dbe-42a6-a9e5-6a332d5c9cb0",
     "author_principals": [
       "Alston <alston.huang@vivotek.com>",
       "antigravity-gemini/8b4061bd"
     ],
     "verdict": "PASS",
-    "reviewed_at": "2026-12-14T03:00:26Z",
-    "summary": "PR #2493 (commit 916ac6c4) 補齊 agentos_node/ 遺漏的 6 個分散式相依模組，並透過 Path(__file__).resolve() 調整三個入口腳本的 sys.path，乾淨解決 scripts/agentos_node.py 遮蔽同名套件問題，無硬編密鑰或權限邊界擴張。回歸測試 (3/3 PASS) 與 docs/CURRENT_STATE.md 同步檢查均通過。"
+    "reviewed_at": "2026-12-14T08:43:59Z",
+    "summary": "PR #2496 (commit 334e766f) 以淺拷貝安全補齊 ONE currentIR 未內嵌的 project_id，同時完整保留既有跨專案 project_id mismatch 拒絕防線且不污染呼叫端輸入。回歸測試涵蓋正反兩情境（7/7 PASS），docs/CURRENT_STATE.md 亦已準確同步。"
   },
   "scope_inventory": [
     "基準 main 為 5479bb316ceaf3cf87c9bdcf87318a256d60eb9a。Oracle 觀察到 ChatGPT MCP 使用 Core 發布 417bd87b4db2293a2adcdb7e047201d6fe63e8f1，服務啟動失敗並反覆重啟。",

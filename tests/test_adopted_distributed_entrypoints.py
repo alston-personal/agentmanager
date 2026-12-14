@@ -85,6 +85,50 @@ class AdoptedDistributedEntrypointsTests(unittest.TestCase):
         with self.assertRaises(ControlPlaneHTTPError):
             get_task(_FakeClient(), "task-470")  # type: ignore[arg-type]
 
+    def test_build_bootstrap_from_attachment_fills_missing_ir_project_id(self) -> None:
+        from agentos_node.chatgpt_web_node import build_bootstrap_from_attachment
+
+        attachment = {
+            "project_id": "agentos-core",
+            "session_id": "sess-1",
+            "state": {
+                "projectId": "agentos-core",
+                "recommendedAction": "resume",
+                "currentSource": "ONE_ACTIVE_CONTINUATION",
+                "currentIR": {
+                    "schema_version": "agentos.ir/v1",
+                    "ir_id": "ir_20261214T014112Z_51dcdf08",
+                    "index_id": "idx-core-20261214T014112Z-51dcdf08",
+                    "goal": "Verify ChatGPT MCP resume",
+                    "capability": "code.implement",
+                },
+            },
+        }
+        bootstrap = build_bootstrap_from_attachment(attachment, runtime_id="chatgpt-web")
+        self.assertEqual(bootstrap.project_id, "agentos-core")
+        self.assertEqual(bootstrap.current_ir_id, "ir_20261214T014112Z_51dcdf08")
+        self.assertIsNotNone(bootstrap.request)
+
+    def test_build_bootstrap_from_attachment_rejects_mismatched_ir_project_id(self) -> None:
+        from agentos_node.chatgpt_web_node import build_bootstrap_from_attachment
+
+        attachment = {
+            "project_id": "agentos-core",
+            "state": {
+                "projectId": "agentos-core",
+                "recommendedAction": "resume",
+                "currentIR": {
+                    "schema_version": "agentos.ir/v1",
+                    "ir_id": "ir_other",
+                    "project_id": "other-project",
+                    "goal": "Cross-project mismatch test",
+                    "capability": "code.implement",
+                },
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "project_id mismatch"):
+            build_bootstrap_from_attachment(attachment, runtime_id="chatgpt-web")
+
 
 if __name__ == "__main__":
     unittest.main()
