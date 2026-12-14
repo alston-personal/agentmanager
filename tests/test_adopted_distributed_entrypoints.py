@@ -54,6 +54,37 @@ class AdoptedDistributedEntrypointsTests(unittest.TestCase):
         self.assertNotIn("ModuleNotFoundError", result.stderr)
         self.assertIn("AGENTOS_CONTROL_PLANE_URL is required", result.stderr)
 
+    def test_get_task_returns_structured_not_found_on_404(self) -> None:
+        from agentos_node.control_plane_client import ControlPlaneHTTPError
+        from agentos_node.mcp_read_tools import get_task
+
+        class _FakeClient:
+            def get_task(self, task_id: str) -> dict[str, object]:
+                raise ControlPlaneHTTPError(404, {"error": "not_found"})
+
+        result = get_task(_FakeClient(), "task-470")  # type: ignore[arg-type]
+        self.assertEqual(
+            result,
+            {
+                "found": False,
+                "status": "not_found",
+                "task_id": "task-470",
+                "error": "not_found",
+                "http_status": 404,
+            },
+        )
+
+    def test_get_task_reraises_non_404_http_error(self) -> None:
+        from agentos_node.control_plane_client import ControlPlaneHTTPError
+        from agentos_node.mcp_read_tools import get_task
+
+        class _FakeClient:
+            def get_task(self, task_id: str) -> dict[str, object]:
+                raise ControlPlaneHTTPError(500, {"error": "server_error"})
+
+        with self.assertRaises(ControlPlaneHTTPError):
+            get_task(_FakeClient(), "task-470")  # type: ignore[arg-type]
+
 
 if __name__ == "__main__":
     unittest.main()
