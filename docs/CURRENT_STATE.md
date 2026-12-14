@@ -44,6 +44,17 @@
 
 ---
 
+## 2026-12-14 — Complete Adopted Distributed `agentos_node` Modules & Fix `scripts/agentos_node.py` Shadowing
+
+1. **Missing Transitive Modules (`agentos_node/chatgpt_web_node.py`, `web_agent_adapter.py`, `remote_worker.py`, `codex_app_server_executor.py`, `provider_bridge.py`, `provider_bridge_server.py`)**:
+   - 補齊 PR #2476 收編 `agentos-distributed` 時遺漏的 6 個依賴模組，讓 `agentos-chatgpt-mcp.service`、`agentos-node.service`、`agentos-provider-bridge.service` 可完整從 `releases/core/current` 啟動。
+2. **Import Path Shadowing Fix (`scripts/agentos_mcp_server.py`, `scripts/agentos_node_daemon.py`, `scripts/provider_bridge.py`)**:
+   - 在 3 個入口腳本最上方調整 `sys.path`，確保 repo root 優先並排除 `scripts/` 目錄，避免 `scripts/agentos_node.py` 遮蔽根目錄的 `agentos_node/` 套件。
+3. **Verification**:
+   - `python3 -m unittest tests.test_adopted_distributed_entrypoints -v` 通過；`documentation_reality_guard.py --worktree` 通過。
+
+---
+
 ## 2026-12-10 — Adopt Legacy `agentos-distributed` MCP, Node & Provider Bridge Services into `main`
 
 1. **Retire `/home/ubuntu/agentos-distributed` Split (`scripts/agentos_mcp_server.py`, `scripts/agentos_node_daemon.py`, `scripts/provider_bridge.py`, `agentos_node/mcp_read_tools.py`)**:
