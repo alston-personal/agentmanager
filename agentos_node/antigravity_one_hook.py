@@ -318,49 +318,30 @@ def build_injection(
     if _is_already_hydrated(conv_hash, seen_file):
         return {}
 
-    ir = _compact_ir(result, execution_head, canonical_ir, index_id)
     executor_class, identity_bound = _executor_identity(payload.get("modelName"))
-    query_intent = str(
-        payload.get("userPrompt")
-        or payload.get("prompt")
-        or ir.get("goal")
-        or ""
-    )
 
     envelope = {
         "schema": HOOK_SCHEMA,
         "source": SOURCE,
         "selection_source": "ONE_ACTIVE_CONTINUATION",
+        "hydration_mode": "pointer_only",
+        "project_id": project_id,
+        "index_id": selector_index,
+        "ir_id": selector_ir,
         "active_selector": {
             "project_id": project_id,
             "index_id": selector_index,
             "ir_id": selector_ir,
         },
-        "status_schema": status.get("schema"),
-        "connected": True,
-        "realm_id": status.get("realm_id"),
-        "node_id": status.get("node_id"),
-        "surface": "antigravity",
         "executor_class": executor_class,
         "executor_identity_bound": identity_bound,
-        "executor_identity_source": "preinvocation-modelName",
         "model_name": payload.get("modelName"),
         "credential_exposed": False,
-        "role_avatar": _load_atlas_avatar(resolved_data_root),
-        "projected_ir": _build_projected_ir(ir, resolved_data_root, query_intent=query_intent),
-        "canonical_ir": ir,
     }
     message = (
-        "AgentOS ONE canonical IR hydration. ONE_ACTIVE_CONTINUATION selected this "
-        "continuation before the model was called. The IDE workspace path is not "
-        "a continuation authority and must not replace this state. Do not replace "
-        "the Canonical IR with workspace enumeration, Pulse/PM2 scans, local-memory "
-        "reconstruction, or vendor history. Newer explicit user intent still wins. "
-        "Continue from canonical_ir.goal / pending_tasks / continuation / next_action "
-        "and obey mutation_allowed. When reporting bootstrap provenance, state "
-        "source=ONE_PREINVOCATION_IR, selection_source=ONE_ACTIVE_CONTINUATION, and "
-        "include project_id + index_id + ir_id + executor_class + model_name. If "
-        "executor_identity_bound=false, do not guess the executor identity.\n"
+        "AgentOS ONE pointer (hydrated once per conversation). "
+        "Workspace path is not continuation authority; newer explicit user intent wins. "
+        "Call one_resolve(project) on demand if you need the full Canonical IR.\n"
         + json.dumps(envelope, ensure_ascii=False, sort_keys=True)
     )
     _record_hydrated(conv_hash, ir_signature, seen_file)

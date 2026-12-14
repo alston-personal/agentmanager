@@ -33,7 +33,7 @@ The model-independent **Cognitive IR / zero-cost arbitrary model switching** lay
 - Preserve Logic/Data separation: mutable user/project state must not be accidentally committed into the logic repository.
 - Discover/resolve existing capability ownership before creating parallel infrastructure.
 - Newer user intent must never be rolled back by stale snapshots, replay, or tool results.
-- PreInvocation ONE IR hydration runs at most once per conversation (`conversationId`); subsequent live IR lookups should be pulled on demand via `one_resolve` rather than re-injected into context.
+- PreInvocation ONE IR hydration runs at most once per conversation (`conversationId`) in pointer-only mode (`project_id` + `index_id` + `ir_id`); full IR and live updates should be pulled on demand via `one_resolve` rather than injected into context.
 - Evidence and tool results do not silently rewrite user intent.
 - Claims in documentation must be backed by implementation paths; verified claims also need tests/evidence.
 - **Capability does not imply authority.** A tool being available or a PR being mergeable does not authorize a protected-branch mutation.

@@ -96,6 +96,13 @@ class AntigravityOneHookTests(unittest.TestCase):
         self.assertEqual(envelope["executor_class"], "antigravity-gemini")
         self.assertTrue(envelope["executor_identity_bound"])
         self.assertEqual(envelope["selection_source"], "ONE_ACTIVE_CONTINUATION")
+        self.assertEqual(envelope["hydration_mode"], "pointer_only")
+        self.assertEqual(envelope["project_id"], "agentos-core")
+        self.assertEqual(envelope["ir_id"], "ir-core-152")
+        self.assertNotIn("canonical_ir", envelope)
+        self.assertNotIn("projected_ir", envelope)
+        self.assertNotIn("role_avatar", envelope)
+        self.assertLess(len(message), 1000)
 
     def test_acas_workspace_cannot_override_active_core_ir(self):
         gateway = FakeGateway()
@@ -109,7 +116,7 @@ class AntigravityOneHookTests(unittest.TestCase):
             selector=selector(),
         )
         envelope = envelope_from(output)
-        self.assertEqual(envelope["canonical_ir"]["project_id"], "agentos-core")
+        self.assertEqual(envelope["project_id"], "agentos-core")
         self.assertEqual(envelope["executor_class"], "antigravity-codex")
         self.assertEqual(gateway.resolved, ["agentos-core"])
         self.assertNotIn("/home/ubuntu/acas", json.dumps(envelope))
@@ -125,7 +132,7 @@ class AntigravityOneHookTests(unittest.TestCase):
             selector=selector(),
         )
         envelope = envelope_from(output)
-        self.assertEqual(envelope["canonical_ir"]["project_id"], "agentos-core")
+        self.assertEqual(envelope["project_id"], "agentos-core")
         self.assertNotIn("if-tv-station", json.dumps(envelope))
 
     def test_empty_workspace_still_hydrates_active_ir(self):
@@ -134,7 +141,7 @@ class AntigravityOneHookTests(unittest.TestCase):
             FakeGateway(),
             selector=selector(),
         )
-        self.assertEqual(envelope_from(output)["canonical_ir"]["project_id"], "agentos-core")
+        self.assertEqual(envelope_from(output)["project_id"], "agentos-core")
 
     def test_codex_model_binds_codex_executor(self):
         output = build_injection(
