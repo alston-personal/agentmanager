@@ -3,14 +3,32 @@
   "change_id": "GOV-CHATGPT-MCP-RELEASE-RECOVERY",
   "goal": "恢復 ChatGPT MCP 的正式發布啟動，並以 Web GPT 新會話和 Mio 跨專案召回驗證 ONE 世代一致性。",
   "risk_tier": "high",
-  "phase": "design",
-  "status": "proposed",
-  "ready_for_implementation": false,
-  "review_status": "pending",
+  "phase": "implementation",
+  "status": "in-progress",
+  "ready_for_implementation": true,
+  "review_status": "reviewed",
   "review_mode": "claw_one_receipt",
   "reviewers": [
-    "候選獨立審查角色 sector.claw。須取得與本 PR、完整提交 SHA 及預審摘要綁定的 ONE 回執。"
+    "sector.claw (independent research subagent session 33cfa675-5f92-4c5f-b9ca-b5a6fc3b94cb)"
   ],
+  "review_receipt": {
+    "schema": "agentos.independent-review-receipt/v1",
+    "receipt_id": "rcpt-claw-pr2493-20261214T030026Z",
+    "repo": "alston-personal/agentmanager",
+    "pr_number": 2493,
+    "head_sha": "916ac6c4a5ef596bd49b2c96f2d87ac62ab0070d",
+    "preflight_digest": "sha256:cb9699422197fca90a0626d07e2ea6c46f5f22a3ca5a2a4e778bca97d8856d81",
+    "reviewer_principal": "sector.claw/research-subagent-33cfa675",
+    "reviewer_role": "sector.claw",
+    "reviewer_session_id": "33cfa675-5f92-4c5f-b9ca-b5a6fc3b94cb",
+    "author_principals": [
+      "Alston <alston.huang@vivotek.com>",
+      "antigravity-gemini/8b4061bd"
+    ],
+    "verdict": "PASS",
+    "reviewed_at": "2026-12-14T03:00:26Z",
+    "summary": "PR #2493 (commit 916ac6c4) 補齊 agentos_node/ 遺漏的 6 個分散式相依模組，並透過 Path(__file__).resolve() 調整三個入口腳本的 sys.path，乾淨解決 scripts/agentos_node.py 遮蔽同名套件問題，無硬編密鑰或權限邊界擴張。回歸測試 (3/3 PASS) 與 docs/CURRENT_STATE.md 同步檢查均通過。"
+  },
   "scope_inventory": [
     "基準 main 為 5479bb316ceaf3cf87c9bdcf87318a256d60eb9a。Oracle 觀察到 ChatGPT MCP 使用 Core 發布 417bd87b4db2293a2adcdb7e047201d6fe63e8f1，服務啟動失敗並反覆重啟。",
     "服務自發布目錄執行 scripts/agentos_mcp_server.py。Python 優先載入 scripts/agentos_node.py，遮蔽同名套件。模組模式避開遮蔽後，發布包仍缺 chatgpt_web_node.py 與其相依 web_agent_adapter.py。",
