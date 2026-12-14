@@ -1,3 +1,15 @@
+## 2026-12-14 — Cross-Node Knowledge Mesh Phase 2: Node Query Contract & `one_query_mesh`
+
+1. **Unified Node Query Contract (`agent_core/cross_node_mesh.py`)**:
+   - 定義並實作 4 個標準跨節點查詢介面契約（`agentos.mesh.node-query/v1`）：`node.search`、`node.get_ir`、`node.get_raw_slice`（強制單次切片上限 200 行與密鑰攔截）、`node.ping_catalog`，並透過 `GET /v1/mesh/contract` 對外揭露。
+2. **`one_query_mesh` Realtime Query & Offline Fallback (`agent_core/cross_node_mesh.py`, `agent_core/realm_server.py`, `agentos_node/one_mcp.py`, `agentos_node/one_mcp_stdio.py`)**:
+   - 實作 `CrossNodeMeshStore.query_mesh()`：依序查詢 L3 目錄、對在線節點 Fan-out 查詢、依 `(node_id, ir_id)` 合併去重、離線節點自動降級回傳 Hub L1/L2 快照並附帶 `[Node | Date | Layer]` 與 `last_sync_at`。
+   - 於 Realm Fabric 新增 `POST /v1/mesh/query`，並於 ONE MCP（`one_mcp.py` / `one_mcp_stdio.py`）註冊 `one_query_mesh` 工具。
+3. **Verification (`tests/test_cross_node_mesh.py`)**:
+   - 單元測試覆蓋 Node Query Contract 驗證、在線 Fan-out 與離線降級合併去重、以及 Realm HTTP `/v1/mesh/query` 與 `/v1/mesh/contract` 端到端往返（6/6 PASS）。
+
+---
+
 ## 2026-12-10 — WBS-3 Phase 3: Complete Standalone Convergence for Final 13 `agent_core` Modules
 
 1. **Standalone Declaration Convergence (`agent_core/`)**:

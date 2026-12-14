@@ -14,7 +14,11 @@ from urllib.request import Request, urlopen
 from agent_core.cross_node_mesh import (
     CrossNodeMeshStore,
     L1_SCHEMA_VERSION,
+    MESH_QUERY_RESULT_VERSION,
+    NODE_QUERY_CONTRACT_VERSION,
     RECEIPT_SCHEMA_VERSION,
+    build_node_query_request,
+    node_query_contract_spec,
     validate_l1_ir,
 )
 from agent_core.node_registry import NodeRegistry
@@ -134,6 +138,85 @@ class CrossNodeMeshStoreTests(unittest.TestCase):
         self.assertEqual(catalog["node_count"], 1)
         self.assertEqual(catalog["nodes"][0]["node_id"], "vopc5750")
 
+    def test_node_query_contract_validation(self) -> None:
+        spec = node_query_contract_spec()
+        self.assertEqual(spec["schema_version"], NODE_QUERY_CONTRACT_VERSION)
+        self.assertEqual(
+            set(spec["interfaces"].keys()),
+            {"node.search", "node.get_ir", "node.get_raw_slice", "node.ping_catalog"},
+        )
+        req = build_node_query_request("node.get_raw_slice", conv_id="c1", start_line=1, end_line=50)
+        self.assertEqual(req["end_line"], 50)
+        with self.assertRaises(ValueError):
+            build_node_query_request("node.get_raw_slice", conv_id="c1", start_line=1, end_line=500)
+        with self.assertRaises(ValueError):
+            build_node_query_request("node.get_ir")
+
+    def test_query_mesh_live_fanout_and_offline_degradation(self) -> None:
+        # Seed offline node (dqa03backup) + online node (vopc5750) in L3 & L2
+        self.store.ingest_l3_catalog(
+            {
+                "event_id": "evt-l3-vopc",
+                "node_id": "vopc5750",
+                "projects": [{"project": "agentos-core", "ir_count": 1}],
+            },
+            authenticated_node_id="vopc5750",
+        )
+        self.store.ingest_l3_catalog(
+            {
+                "event_id": "evt-l3-dqa",
+                "node_id": "dqa03backup",
+                "projects": [{"project": "agentos-core", "ir_count": 1}],
+            },
+            authenticated_node_id="dqa03backup",
+        )
+        self.store.ingest_l2_delta(
+            {
+                "event_id": "evt-l2-dqa",
+                "node_id": "dqa03backup",
+                "entries": [
+                    {
+                        "ir_id": "IR-DQA-001",
+                        "project": "agentos-core",
+                        "summary_snippet": "PLCA 離線備份節點快照",
+                        "keywords": ["PLCA", "backup"],
+                        "updated_at": "2026-12-13T10:00:00Z",
+                    }
+                ],
+            },
+            authenticated_node_id="dqa03backup",
+        )
+
+        def fake_live_fetcher(target_node: str, action: str, payload: dict):
+            if target_node == "vopc5750" and action == "node.search":
+                return {
+                    "items": [
+                        {
+                            "ir_id": "IR-VOPC-LIVE",
+                            "project": "agentos-core",
+                            "summary_snippet": "PLCA 即時在線查詢結果",
+                            "updated_at": "2026-12-14T09:40:00Z",
+                        }
+                    ]
+                }
+            raise RuntimeError("unreachable")
+
+        res = self.store.query_mesh(
+            query="PLCA",
+            project="agentos-core",
+            mode="search",
+            online_nodes={"vopc5750"},
+            live_fetcher=fake_live_fetcher,
+        )
+        self.assertEqual(res["schema_version"], MESH_QUERY_RESULT_VERSION)
+        self.assertEqual(res["live_nodes"], ["vopc5750"])
+        self.assertEqual(len(res["degraded_nodes"]), 1)
+        self.assertEqual(res["degraded_nodes"][0]["node_id"], "dqa03backup")
+        self.assertEqual(res["count"], 2)
+        tags = {item["source_tag"] for item in res["items"]}
+        self.assertIn("[vopc5750 | 2026-12-14 | L2-Live]", tags)
+        self.assertIn("[dqa03backup | 2026-12-13 | L2-Hub-Snapshot]", tags)
+
 
 class CrossNodeMeshHTTPTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -214,6 +297,19 @@ class CrossNodeMeshHTTPTests(unittest.TestCase):
         status, l1 = self._req("GET", "/v1/mesh/snapshots/l1?caller_node_id=vopc5750&project=agentos-core", token=self.node_token)
         self.assertEqual(status, 200)
         self.assertEqual(l1["count"], 1)
+
+        status, contract = self._req("GET", "/v1/mesh/contract")
+        self.assertEqual(status, 200)
+        self.assertIn("node.search", contract["contract"]["interfaces"])
+
+        status, mesh_res = self._req(
+            "POST",
+            "/v1/mesh/query",
+            {"caller_node_id": "vopc5750", "mode": "get_ir", "project": "agentos-core"},
+            token=self.node_token,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(mesh_res["result"]["count"], 1)
 
         # Unauthenticated push must fail
         with self.assertRaises(HTTPError) as ctx:
