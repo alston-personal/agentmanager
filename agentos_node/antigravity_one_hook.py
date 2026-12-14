@@ -143,11 +143,10 @@ def _load_seen_map(path: Path) -> dict[str, dict[str, Any]]:
         return {}
 
 
-def _is_already_hydrated(conv_hash: str | None, signature: str, seen_path: Path) -> bool:
+def _is_already_hydrated(conv_hash: str | None, seen_path: Path) -> bool:
     if not conv_hash:
         return False
-    entry = _load_seen_map(seen_path).get(conv_hash)
-    return isinstance(entry, dict) and entry.get("signature") == signature
+    return conv_hash in _load_seen_map(seen_path)
 
 
 def _record_hydrated(conv_hash: str | None, signature: str, seen_path: Path) -> None:
@@ -316,7 +315,7 @@ def build_injection(
     conv_hash = _conversation_hash(payload.get("conversationId"))
     ir_signature = f"{project_id}|{selector_index}|{selector_ir}"
     seen_file = _seen_path(resolved_data_root)
-    if _is_already_hydrated(conv_hash, ir_signature, seen_file):
+    if _is_already_hydrated(conv_hash, seen_file):
         return {}
 
     ir = _compact_ir(result, execution_head, canonical_ir, index_id)

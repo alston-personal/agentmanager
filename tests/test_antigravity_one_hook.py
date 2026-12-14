@@ -231,7 +231,8 @@ class AntigravityOneHookTests(unittest.TestCase):
                 )
                 self.assertIn("injectSteps", other_conv)
 
-                # Same conversation re-hydrates when the IR generation advances.
+                # Same conversation must NOT be re-injected even if another conversation advances the IR;
+                # live updates should be pulled on-demand via one_resolve rather than pushed into context.
                 class NextIrGateway(FakeGateway):
                     def resolve(self, project):
                         res = super().resolve(project)
@@ -245,7 +246,7 @@ class AntigravityOneHookTests(unittest.TestCase):
                     NextIrGateway(),
                     selector=selector(index_id="idx-next", ir_id="ir-next"),
                 )
-                self.assertIn("injectSteps", advanced)
+                self.assertEqual(advanced, {})
 
 
 if __name__ == "__main__":
