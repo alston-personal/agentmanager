@@ -50,7 +50,9 @@
    - 補齊 PR #2476 收編 `agentos-distributed` 時遺漏的 6 個依賴模組，讓 `agentos-chatgpt-mcp.service`、`agentos-node.service`、`agentos-provider-bridge.service` 可完整從 `releases/core/current` 啟動。
 2. **Import Path Shadowing Fix (`scripts/agentos_mcp_server.py`, `scripts/agentos_node_daemon.py`, `scripts/provider_bridge.py`)**:
    - 在 3 個入口腳本最上方調整 `sys.path`，確保 repo root 優先並排除 `scripts/` 目錄，避免 `scripts/agentos_node.py` 遮蔽根目錄的 `agentos_node/` 套件。
-3. **Verification**:
+3. **Structured `agentos_task` 404 Handling (`agentos_node/mcp_read_tools.py`)**:
+   - `get_task()` 攔截 Control Plane `HTTP 404 (not_found)`，改回傳結構化 `{"found": false, "status": "not_found", "task_id": ..., "error": "not_found", "http_status": 404}`，避免未處理例外被 MCP 連接器誤轉為 `INVALID_ARGUMENT`。
+4. **Verification**:
    - `python3 -m unittest tests.test_adopted_distributed_entrypoints -v` 通過；`documentation_reality_guard.py --worktree` 通過。
 
 ---

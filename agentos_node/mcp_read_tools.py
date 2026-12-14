@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .chatgpt_web_node import bootstrap_chatgpt_web
-from .control_plane_client import ControlPlaneClient
+from .control_plane_client import ControlPlaneClient, ControlPlaneHTTPError
 
 
 def _read_one_active_continuation(project_id: str) -> dict[str, Any] | None:
@@ -97,7 +97,18 @@ def get_project_state(client: ControlPlaneClient, project_id: str) -> dict[str, 
 
 
 def get_task(client: ControlPlaneClient, task_id: str) -> dict[str, Any]:
-    return client.get_task(task_id)
+    try:
+        return client.get_task(task_id)
+    except ControlPlaneHTTPError as exc:
+        if exc.status == 404:
+            return {
+                "found": False,
+                "status": "not_found",
+                "task_id": task_id,
+                "error": exc.payload.get("error", "not_found"),
+                "http_status": 404,
+            }
+        raise
 
 
 def advance_ir(
