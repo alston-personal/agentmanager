@@ -1,0 +1,67 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-CHATGPT-MCP-RELEASE-RECOVERY",
+  "goal": "恢復 ChatGPT MCP 的正式發布啟動，並以 Web GPT 新會話和 Mio 跨專案召回驗證 ONE 世代一致性。",
+  "risk_tier": "high",
+  "phase": "design",
+  "status": "proposed",
+  "ready_for_implementation": false,
+  "review_status": "pending",
+  "review_mode": "claw_one_receipt",
+  "reviewers": [
+    "候選獨立審查角色 sector.claw。須取得與本 PR、完整提交 SHA 及預審摘要綁定的 ONE 回執。"
+  ],
+  "scope_inventory": [
+    "基準 main 為 5479bb316ceaf3cf87c9bdcf87318a256d60eb9a。Oracle 觀察到 ChatGPT MCP 使用 Core 發布 417bd87b4db2293a2adcdb7e047201d6fe63e8f1，服務啟動失敗並反覆重啟。",
+    "服務自發布目錄執行 scripts/agentos_mcp_server.py。Python 優先載入 scripts/agentos_node.py，遮蔽同名套件。模組模式避開遮蔽後，發布包仍缺 chatgpt_web_node.py 與其相依 web_agent_adapter.py。",
+    "讀取路徑順序為帳戶連接器、既有 MCP 傳輸、ChatGPT MCP 服務、Control Plane gateway、專案授權及 ONE。涵蓋 resolve_active、resume／attach、project_state 與 Mio 入口驗收。",
+    "保留既有寫入邊界。MCP 也宣告 advance_ir，而 attach 會組裝執行脈絡。需驗證 scoped principal、寫入權限、世代檢查及脈絡持久化副作用。其他 Core 服務及舊工作樹未提交變更不在本次變更範圍。"
+  ],
+  "existing_capabilities": [
+    "沿用 agent_core/active_continuation.py 的 selector 與世代檢查、Distributed Gateway 的專案授權，以及既有 Web Bootstrap 介面。",
+    "復用歷史提交 10134f138e36f30dc2427944e74a85e78f20ebc5 的兩個轉接模組，先比對契約與授權。沿用 Core 的 canonical_ir、remote_runtime 及 control_plane_client。",
+    "沿用 Oracle 發布與回執流程、既有 scoped principal、MCP 傳輸與服務名稱。舊工作樹的 install_chatgpt_cloud_node.sh 會寫入使用者服務單元、刷新 Control Plane 並重新啟動 MCP，不能直接當作單服務修復載體。其協定探測器只供比對，須先確認正式維護責任。"
+  ],
+  "authority_map": [
+    "ONE 擁有有效的 project/index/IR 世代。Gateway 以帳戶 principal 驗證 project.read 與範圍。IR 寫入另須授權及觀察世代。",
+    "部署執行者須以 Oracle 的實際發布與服務證據產出 agentos.execution-receipt/v1。獨立技術審查、受保護分支合併與正式部署各自取證及授權。",
+    "既有控制面服務、憑證提供者、網路路由及對外繫結由原責任方維護。候選修復不擴大綁定地址、帳戶範圍或寫入權限。"
+  ],
+  "failure_modes": [
+    "只改啟動方式會在缺少的轉接模組處再次退出。只補檔案會保留同名遮蔽。只跑 py_compile 無法發現這兩層故障。",
+    "工具註冊可成功，但帳戶範圍判定、attach 的 IR 轉換或 Gateway 狀態仍可能出錯。混用 Ledger 歷史與 ONE 世代可能回傳成功但讀到舊任務。",
+    "若由舊 installer 重建單元，可能覆寫已核准的啟動方式。整包回退可能連帶改動其他 Core 服務或執行期版本。",
+    "回執須區分發布來源不符、本地服務未啟動、MCP 協定或授權失敗、公開傳輸或 DNS 問題及 Web GPT／Mio 驗收失敗。"
+  ],
+  "implementation_plan": [
+    "先確認 MCP 服務單元、覆寫檔及重新安裝入口的單一維護責任，選定可回滾的發布方式及候選與既有 Gateway 的相容界線。審查須指出哪些步驟會變更服務、重啟 Control Plane 或觸及憑證配置，並保留既有憑證及帳戶範圍。",
+    "經獨立設計審查後，在同一 PR 引用此預審，以套件模組方式啟動並收齊兩個轉接模組及來源。同步更新正式啟動入口與權威文件，不在發布節點直改不可變成品。",
+    "實作審查須重新綁定候選提交。依明確授權部署後，先驗收 Oracle 本地服務，再檢查既有公開 MCP 傳輸，最後驗證兩個使用端。"
+  ],
+  "verification_plan": [
+    "診斷已重現兩層失敗。隔離程序使用套件載入及歷史提交的兩個轉接模組，成功註冊三個目標工具。這項測試範圍僅含載入與宣告。",
+    "以乾淨發布成品、相同 Python 與服務啟動參數測試實際套件來源、匯入完整性及三個工具；避免依賴開發目錄或舊工作樹。加入缺檔、同名遮蔽及 installer 重建後的回歸驗證。",
+    "在隔離 Gateway 檢查空提示、明確跨專案提示、無任務列、scope 拒絕、過期 selector、新舊 IR 及競態。三個讀取入口應回傳同一組 project/index/IR、同一代目標與下一步。驗證唯讀拒寫與過期寫入拒絕。",
+    "部署後保存 Oracle 節點回執，含來源 SHA、服務啟動與重啟數穩定性、MCP 初始化與三個呼叫結果。用獨立 Web GPT 新會話及 Mio 實際入口分別取得相符世代，並檢查跨專案授權。"
+  ],
+  "rollback_plan": [
+    "部署前擷取服務單元啟動定義與已驗證的成對 MCP、Gateway 版本參照。驗證回退成品可載入及連線。保留正式 ONE 資料、selector、帳戶授權及其他 Core 服務版本。",
+    "若本地啟動、公開傳輸、scope 或世代比對失敗，依授權復原已驗證的成對版本或暫停該發布，然後重跑讀取及授權探測。故障中的 417bd87b 只作基準，不能視為已驗證的可用回退版本。",
+    "若查不到可用回退成品或安全的單服務回退範圍，正式部署維持待核准。"
+  ],
+  "unknowns": [
+    "MCP 單元的正式持久部署載體及最後可用的成對 MCP、Gateway 版本仍待核定。",
+    "Web GPT 與 Mio 使用端仍缺同一世代的實機驗收證據，須由各入口回讀。",
+    "獨立審查派送及正式 ONE 審查回執尚待確認。"
+  ],
+  "evidence_refs": [
+    "https://github.com/alston-personal/agentmanager/pull/2449",
+    "https://github.com/alston-personal/agentmanager/pull/2476",
+    "https://github.com/alston-personal/agentmanager/commit/10134f138e36f30dc2427944e74a85e78f20ebc5",
+    "ONE agentos-core/idx-core-20261211T032332Z-624eac98/ir_20261211T032332Z_624eac98",
+    "scripts/agentos_mcp_server.py",
+    "agentos_node/mcp_read_tools.py",
+    "agent_core/distributed_gateway.py",
+    "docs/governance/decisions/GOV-2026-11-22-001-systemic-engineering-first.md"
+  ]
+}
