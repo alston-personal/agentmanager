@@ -3239,3 +3239,9 @@ Added a unified proactive health, governance, and conversation digest tool to el
 - **Verification**: Unit tested in `tests/test_atlas_daily_digest.py`.
 
 - **Shared OAuth Bridge Multi-Host Support (`agent_core/shared_auth_bridge.py`)**: 擴充 `AUTHORIZED_HOSTS`（預設支援 `agentos.milkcat.org` 與 `studio.milkcat.org`）與 `allowed_hosts` 彈性白名單參數，透傳已驗證之第一方 `Host` / `X-Forwarded-Host` 並維持拒絕任意外部 Host；驗證：`tests/test_agentos_shared_auth_bridge.py`。
+
+### 2026-12-14 — Image2IR 與 Blender Headless IR23D 編譯器 (`tools/ir23d/`)
+
+- **Image2IR 抽取器 (`tools/ir23d/image2ir.py`)**：透過 `agent_core.env_store` 讀取 `GEMINI_API_KEY`，呼叫 Gemini Vision（`gemini-2.5-flash` 搭配 `gemini-2.0-flash` fallback）將 2D 角色基準圖解析為標準 `agentos.character-ir/v1` JSON。
+- **Blender Headless IR23D 編譯器 (`tools/ir23d/ir23d_compiler.py`)**：在無頭 Blender (`blender --background --python`) 中載入帶骨骼基礎素體、套用 IR 體型與色票參數並匯出保留完整 Humanoid 骨骼的 `.glb`，輸出 `agentos.ir23d-compile-receipt/v1` 回執。
+- **驗證**：`tests/test_ir23d_pipeline.py`。
