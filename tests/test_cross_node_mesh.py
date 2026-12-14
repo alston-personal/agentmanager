@@ -316,6 +316,73 @@ class CrossNodeMeshHTTPTests(unittest.TestCase):
             self._req("POST", "/v1/mesh/l1", _sample_l1_payload(), token="wrong-token")
         self.assertIn(ctx.exception.code, (401, 403))
 
+        # Phase 3: Event Bus HTTP roundtrip (auto-emitted from POST /v1/mesh/l1 + explicit POST /v1/mesh/events)
+        status, ev_list = self._req(
+            "GET",
+            "/v1/mesh/events?caller_node_id=vopc5750&project=agentos-core",
+            token=self.node_token,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(ev_list["count"], 1)
+        self.assertEqual(ev_list["events"][0]["event_type"], "mesh.ir.updated")
+
+        status, ev_post = self._req(
+            "POST",
+            "/v1/mesh/events",
+            {
+                "node_id": "vopc5750",
+                "event_type": "mesh.catalog.updated",
+                "project": "agentos-core",
+                "summary": "Catalog refreshed on vopc5750",
+            },
+            token=self.node_token,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(ev_post["event"]["event_type"], "mesh.catalog.updated")
+
+        status, ev_filtered = self._req(
+            "GET",
+            "/v1/mesh/events?caller_node_id=vopc5750&project=agentos-core&exclude_node_id=oracle-hub",
+            token=self.node_token,
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(ev_filtered["count"], 2)
+
+
+class CrossNodeMeshPhase3EventBusTests(unittest.TestCase):
+    def test_event_bus_and_preinvocation_hint(self) -> None:
+        from agentos_node.antigravity_one_hook import _build_cross_node_mesh_hint
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = CrossNodeMeshStore(tmp)
+            # No events yet -> hook returns None
+            self.assertIsNone(
+                _build_cross_node_mesh_hint(Path(tmp), project_id="agentos-core", current_node_id="oracle-hub")
+            )
+
+            # Ingest L1 from vopc5750 -> auto-emits mesh.ir.updated
+            r1 = store.ingest_l1(_sample_l1_payload(), authenticated_node_id="vopc5750")
+            self.assertEqual(r1["status"], "accepted")
+            # Duplicate ingest must NOT emit a second event
+            r2 = store.ingest_l1(_sample_l1_payload(), authenticated_node_id="vopc5750")
+            self.assertEqual(r2["status"], "deduplicated")
+
+            events = store.list_events(project="agentos-core")
+            self.assertEqual(events["count"], 1)
+
+            # Current node is oracle-hub -> sees vopc5750 update
+            hint = _build_cross_node_mesh_hint(Path(tmp), project_id="agentos-core", current_node_id="oracle-hub")
+            self.assertIsNotNone(hint)
+            self.assertTrue(hint["has_updates"])
+            self.assertEqual(hint["update_count"], 1)
+            self.assertEqual(hint["nodes"], ["vopc5750"])
+            self.assertIn("one_query_mesh", hint["hint_text"])
+
+            # Current node is vopc5750 itself -> excluded, returns None
+            self.assertIsNone(
+                _build_cross_node_mesh_hint(Path(tmp), project_id="agentos-core", current_node_id="vopc5750")
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
