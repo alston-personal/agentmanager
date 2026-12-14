@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentos.milkcat.org/schemas/cross_node_mesh_l1_ir.schema.json",
+  "title": "AgentOS Cross-Node Knowledge Mesh L1 Distilled IR",
+  "description": "PLCA L1 Distilled IR schema pushed by Edge Nodes to AgentOS ONE Hub. Raw L0 transcripts and credentials are strictly forbidden.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ir_id",
+    "node_id",
+    "conv_id",
+    "project",
+    "updated_at",
+    "summary",
+    "decisions",
+    "lessons",
+    "todos",
+    "related_files"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "agentos.mesh.l1-ir/v1"
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "description": "Idempotent push event identifier for callback receipt tracking."
+    },
+    "ir_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "node_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "conv_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "project": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "minLength": 10,
+      "maxLength": 64
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8192
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1024
+      }
+    },
+    "lessons": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1024
+      }
+    },
+    "todos": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1024
+      }
+    },
+    "related_files": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512
+      }
+    },
+    "sanitized": {
+      "type": "boolean",
+      "description": "Indicates the Edge Node ran L0->L1 secret/PII redaction prior to push."
+    }
+  }
+}

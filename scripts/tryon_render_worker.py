@@ -273,6 +273,34 @@ GEMINI_FREE_KEY_NAMES = (
     "GEMINI_API_KEY_3",
 )
 GEMINI_PAID_KEY_NAMES = ("GEMINI_API_PAID_KEY",)
+GEMINI_KEY_COOLDOWN_SECONDS = int(os.environ.get("AGENTOS_TRYON_KEY_COOLDOWN_SECONDS", "600"))
+NANO_BANANA_BATCH_SIZE = max(1, int(os.environ.get("AGENTOS_TRYON_BATCH_SIZE", "3")))
+_GEMINI_KEY_COOLDOWN_UNTIL: dict[str, float] = {}
+
+
+def _is_key_in_cooldown(key_name: str, now: float | None = None) -> bool:
+    until = _GEMINI_KEY_COOLDOWN_UNTIL.get(key_name)
+    if until is None:
+        return False
+    cur = time.monotonic() if now is None else now
+    if cur >= until:
+        _GEMINI_KEY_COOLDOWN_UNTIL.pop(key_name, None)
+        return False
+    return True
+
+
+def _mark_key_cooldown(key_name: str, seconds: int | None = None) -> None:
+    ttl = GEMINI_KEY_COOLDOWN_SECONDS if seconds is None else seconds
+    if ttl > 0:
+        _GEMINI_KEY_COOLDOWN_UNTIL[key_name] = time.monotonic() + ttl
+
+
+def _is_quota_or_rate_limit_error(exc: BaseException) -> bool:
+    code = getattr(exc, "code", None)
+    if code == 429:
+        return True
+    msg = str(exc).lower()
+    return "429" in msg or "too many requests" in msg or "quota" in msg
 
 
 def _lookup_env_secret(key_name: str) -> str:
@@ -323,12 +351,13 @@ def _load_image_b64(source: str, default_suffix: str) -> tuple[str, str, list[Pa
     return "image/jpeg", encoded, temp_paths
 
 
-def nano_banana_try_on(
+def nano_banana_try_on_batch(
     person_source: str,
-    garment_url: str,
-    layer: str,
-    description: str,
+    items: list[tuple[str, str, str]],
 ) -> tuple[str, str]:
+    """Apply 1..N (layer, garment_url, description) items in a single Nano Banana 3 call."""
+    if not items:
+        raise RuntimeError("nano_banana_try_on_batch requires at least one item")
     key_chain = resolve_gemini_api_key_chain()
     if not key_chain:
         single = resolve_gemini_api_key()
@@ -341,37 +370,42 @@ def nano_banana_try_on(
     try:
         person_mime, person_b64, p_temps = _load_image_b64(person_source, ".webp")
         temp_inputs.extend(p_temps)
-        garment_mime, garment_b64, g_temps = _load_image_b64(garment_url, ".jpg")
-        temp_inputs.extend(g_temps)
+
+        parts: list[dict[str, Any]] = []
+        item_lines: list[str] = []
+        garment_parts: list[dict[str, Any]] = []
+        for idx, (layer, garment_url, description) in enumerate(items, start=2):
+            g_mime, g_b64, g_temps = _load_image_b64(garment_url, ".jpg")
+            temp_inputs.extend(g_temps)
+            item_lines.append(f"- Image {idx}: {layer} ({description})")
+            garment_parts.append({"inlineData": {"mimeType": g_mime, "data": g_b64}})
 
         prompt = (
-            f"Perform a precise virtual try-on for the {layer} layer ({description}). "
-            "Keep the exact person from the first image—preserving face identity, hair, "
+            "Perform a precise multi-item virtual try-on. "
+            "Keep the exact person from Image 1—preserving face identity, hair, "
             "body proportions, pose, lighting, and clean studio background—and naturally "
-            "dress or equip them with the exact item from the second image with realistic "
-            "fabric draping and fit. Full body head-to-toe visible."
+            "dress or equip them with ALL of the following items simultaneously with realistic "
+            "fabric draping and fit, full body head-to-toe visible:\n"
+            + "\n".join(item_lines)
         )
+        parts.append({"text": prompt})
+        parts.append({"inlineData": {"mimeType": person_mime, "data": person_b64}})
+        parts.extend(garment_parts)
+
         payload_bytes = json.dumps(
             {
-                "contents": [
-                    {
-                        "role": "user",
-                        "parts": [
-                            {"text": prompt},
-                            {"inlineData": {"mimeType": person_mime, "data": person_b64}},
-                            {"inlineData": {"mimeType": garment_mime, "data": garment_b64}},
-                        ],
-                    }
-                ],
-                "generationConfig": {
-                    "responseModalities": ["IMAGE"],
-                },
+                "contents": [{"role": "user", "parts": parts}],
+                "generationConfig": {"responseModalities": ["IMAGE"]},
             }
         ).encode("utf-8")
         url = f"{NANO_BANANA_ENDPOINT_BASE}/models/{NANO_BANANA_MODEL}:generateContent"
 
+        active_chain = [(k, v) for k, v in key_chain if not _is_key_in_cooldown(k)]
+        if not active_chain:
+            active_chain = key_chain
+
         last_exc: Exception | None = None
-        for key_name, api_key in key_chain:
+        for key_name, api_key in active_chain:
             req = urllib.request.Request(
                 url,
                 data=payload_bytes,
@@ -385,8 +419,8 @@ def nano_banana_try_on(
                 with urllib.request.urlopen(req, timeout=120) as resp:
                     body = json.loads(resp.read().decode("utf-8"))
                 for candidate in body.get("candidates") or []:
-                    parts = (candidate.get("content") or {}).get("parts") or []
-                    for part in parts:
+                    cand_parts = (candidate.get("content") or {}).get("parts") or []
+                    for part in cand_parts:
                         inline = part.get("inlineData") or part.get("inline_data")
                         if isinstance(inline, dict) and inline.get("data"):
                             raw_bytes = base64.b64decode(inline["data"])
@@ -397,6 +431,8 @@ def nano_banana_try_on(
                             return str(out_path), f"{NANO_BANANA_MODEL}:{key_name}"
                 last_exc = RuntimeError(f"nano-banana-3 ({key_name}) response did not contain image data")
             except Exception as exc:
+                if key_name in GEMINI_FREE_KEY_NAMES and _is_quota_or_rate_limit_error(exc):
+                    _mark_key_cooldown(key_name)
                 last_exc = exc
                 continue
         raise last_exc or RuntimeError("nano-banana-3 failed across all configured keys")
@@ -406,6 +442,15 @@ def nano_banana_try_on(
                 path.unlink()
             except FileNotFoundError:
                 pass
+
+
+def nano_banana_try_on(
+    person_source: str,
+    garment_url: str,
+    layer: str,
+    description: str,
+) -> tuple[str, str]:
+    return nano_banana_try_on_batch(person_source, [(layer, garment_url, description)])
 
 
 def idm_try_on(person_source: str, garment_url: str, description: str, seed: int) -> str:
@@ -913,7 +958,53 @@ def process_job(path: Path, job: dict[str, Any]) -> None:
             }
         )
 
-    for index, layer in enumerate(target_layers[start_index:], start=start_index):
+    remaining_layers = target_layers[start_index:]
+    batch_handled = False
+    if (
+        len(remaining_layers) > 1
+        and TRYON_PROVIDER_MODE != "legacy"
+        and (TRYON_PROVIDER_MODE == "nano-banana-3" or resolve_gemini_api_key())
+    ):
+        batchable: list[tuple[str, str, str]] = []
+        for layer in remaining_layers:
+            item = selected[layer]
+            source_url = item.get("sourceImageUrl") if isinstance(item, dict) else None
+            if not isinstance(source_url, str) or not source_url.startswith(("http://", "https://")):
+                pending_layers.append(layer)
+                warnings.append({"layer": layer, "code": "missing_source_image"})
+                continue
+            garment_name = str(item.get("name") or "garment") if isinstance(item, dict) else "garment"
+            layer_label = CLOTHING_SUPPORTED.get(layer) or ANY_ITEM_SUPPORTED.get(layer) or layer
+            batchable.append((layer, source_url, f"{garment_name}; {layer_label}"))
+
+        if batchable:
+            try:
+                for chunk_start in range(0, len(batchable), NANO_BANANA_BATCH_SIZE):
+                    chunk = batchable[chunk_start : chunk_start + NANO_BANANA_BATCH_SIZE]
+                    person_url, provider_space = nano_banana_try_on_batch(person_url, chunk)
+                    chunk_layers = [c[0] for c in chunk]
+                    rendered_layers.extend(chunk_layers)
+                    provider_outputs.append(
+                        {
+                            "layer": "+".join(chunk_layers),
+                            "provider": "nano-banana-3-gemini-api-batch",
+                            "providerSpace": provider_space,
+                            "output": person_url,
+                        }
+                    )
+                batch_handled = True
+            except Exception as batch_exc:
+                if TRYON_PROVIDER_MODE == "nano-banana-3":
+                    raise
+                warnings.append(
+                    {
+                        "layer": "+".join(c[0] for c in batchable),
+                        "code": "nano_banana_batch_fallback",
+                        "message": f"{type(batch_exc).__name__}: {batch_exc}"[:700],
+                    }
+                )
+
+    for index, layer in enumerate([] if batch_handled else remaining_layers, start=start_index):
         item = selected[layer]
         source_url = item.get("sourceImageUrl") if isinstance(item, dict) else None
         if not isinstance(source_url, str) or not source_url.startswith(("http://", "https://")):

@@ -3,6 +3,24 @@
 1. **Standalone Declaration Convergence (`agent_core/`)**:
    - 為剩餘 13 個獨立合約／閘門／索引庫模組補上 `# agentos: standalone` 標記：`ai_client.py`、`deployment_capability.py`、`dual_agent_gate.py`、`employee_autonomy_gate.py`、`employee_realm_mailbox.py`、`employee_threads.py`、`engineering_authority.py`、`gaia_creation_gate.py`、`gaia_work_handoff.py`、`hermes_handoff.py`、`knowledge_relation_index.py`、`one_uplift.py`、`product_experience.py`。
    - `scripts/wiring_guard.py --all` 全量未接線模組數由 `13` 歸零至 `0`（`PASS`），正式完成 WBS-3 歷史未接線模組收斂。
+## 2026-12-14 — Cross-Node Knowledge Mesh Phase 1: PLCA L1/L2/L3 Hub Snapshot Store & Realm Endpoints
+
+1. **Fixed L1 Distilled IR Schema (`docs/schemas/cross_node_mesh_l1_ir.schema.json`)**:
+   - 定稿 `agentos.mesh.l1-ir/v1` JSON Schema（必填欄位：`ir_id`, `node_id`, `conv_id`, `project`, `updated_at`, `summary`, `decisions`, `lessons`, `todos`, `related_files`），並於 `agent_core/cross_node_mesh.py` 實作 Fail-Closed 驗證，拒絕 L0 原始對話欄位（`raw_transcript`/`l0_raw` 等）與未脫敏憑證模式。
+2. **Hub Snapshot Store & Realm Fabric Endpoints (`agent_core/cross_node_mesh.py`, `agent_core/realm_server.py`)**:
+   - 新增 `CrossNodeMeshStore`（儲存於 `$AGENT_DATA_ROOT/cross-node-mesh/`），支援原子寫入、內容雜湊與版本去重、以及冪等 Callback Receipt（`agentos.mesh.receipt/v1`）。
+   - 於 `RealmRequestHandler` 新增受 Node Bearer Token 驗證之接收與離線查詢端點：`POST /v1/mesh/l1`、`POST /v1/mesh/l2`、`POST /v1/mesh/l3`、`GET /v1/mesh/catalog`、`GET /v1/mesh/snapshots/l1`、`GET /v1/mesh/snapshots/l2`、`GET /v1/mesh/receipts`，所有快照查詢均附帶 `[Node | Date | Layer]` 來源標籤與 `last_sync_at`。
+3. **Verification (`tests/test_cross_node_mesh.py`)**:
+   - 單元測試覆蓋 L1 版本去重、L0/密鑰攔截、L2/L3 離線查詢與 Realm HTTP 端到端認證往返（4/4 PASS）。
+
+---
+
+## 2026-12-13 — Fix Hermes Worker Delivery Verification Rescan Loop (`agentos_node/hermes_worker.py`)
+
+1. **Directory-Generation Delivery Index Cache (`agentos_node/hermes_worker.py`)**:
+   - 為 `_verify_delivery()` 補上與 `product_employee_worker.py` 一致的目錄世代（`mtime_ns`/`ctime_ns`）索引快取 `_hermes_delivery_index()`，使 `agentos-employee-worker-host` 在 `supervisor/deliveries/` 累積數萬筆歷史紀錄時，穩態查詢由每輪 O(N) 全掃（實測約 19.7s / 輪、佔 46–50% CPU）降為 O(1) 查找，且目錄變動時自動失效重算。
+2. **Verification (`tests/test_hermes_worker_integration.py`)**:
+   - 新增 `test_verify_delivery_uses_directory_generation_cache`，驗證重複查詢命中快取不重讀、目錄新增檔案後自動失效重掃（6/6 PASS）。
 
 ---
 
@@ -1581,7 +1599,7 @@ This accepts the diagnostic reader, not isolation, try-on or IMAGE publication.
 
 ### Mio canonical wardrobe planning (source candidate)
 
-`scripts/tryon_render_worker.py` now supports **Nano Banana 3** (`gemini-nano-banana-3` via Gemini API, resolved through `agent_core.env_store` with free-tier key rotation `GEMINI_API_KEY` -> `GEMINI_API_KEY_1..3` before falling back to `GEMINI_API_PAID_KEY`, configurable via `AGENTOS_TRYON_PROVIDER` / `AGENTOS_TRYON_GEMINI_MODEL`) as the primary virtual try-on renderer for both clothing and accessory layers, with automatic fallback to the legacy IDM-VTON / OmniTry providers when `AGENTOS_TRYON_PROVIDER=auto`. `scripts/deploy_mio_tryon_worker_user.sh` injects the full Gemini key chain via `agent_core.env_store` into the systemd service environment and uses a direct garment image URL for the live E2E probe.
+`scripts/tryon_render_worker.py` now supports **Nano Banana 3** (`gemini-nano-banana-3` via Gemini API, resolved through `agent_core.env_store` with free-tier key rotation `GEMINI_API_KEY` -> `GEMINI_API_KEY_1..3` + HTTP 429 cooldown skip before falling back to `GEMINI_API_PAID_KEY`, configurable via `AGENTOS_TRYON_PROVIDER` / `AGENTOS_TRYON_GEMINI_MODEL` / `AGENTOS_TRYON_BATCH_SIZE`) as the primary multi-item batch virtual try-on renderer (up to 3 items per API call) for both clothing and accessory layers, with automatic fallback to the legacy IDM-VTON / OmniTry providers when `AGENTOS_TRYON_PROVIDER=auto`. `scripts/deploy_mio_tryon_worker_user.sh` injects the full Gemini key chain via `agent_core.env_store` into the systemd service environment and uses a direct garment image URL for the live E2E probe.
 
 `scripts/persona_wardrobe_sources.py` reuses the bounded reader above for internal
 outfit planning, post ideation and media readiness. It projects the existing
