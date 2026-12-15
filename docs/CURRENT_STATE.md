@@ -1,3 +1,27 @@
+## 2026-12-14 — Cross-Node Knowledge Mesh Phase 3: Event Bus & PreInvocation Cross-Node IR Update Hint
+
+1. **Mesh Event Bus (`agent_core/cross_node_mesh.py`, `agent_core/realm_server.py`)**:
+   - 新增 append-only Event Bus 日誌（`$AGENT_DATA_ROOT/cross-node-mesh/events.jsonl`，schema `agentos.mesh.event/v1`）；`ingest_l1()` 接受新版本 IR 時自動發射 `mesh.ir.updated` 事件（去重不重複發射），並提供 `emit_event()`、`list_events()` 與 `build_preinvocation_hint()`。
+   - 於 Realm Fabric 新增 `GET /v1/mesh/events` 與 `POST /v1/mesh/events` 認證端點，支援依 `project`、`exclude_node_id`、`since`、`event_type` 篩選跨節點事件。
+2. **PreInvocation 跨節點 IR 更新提醒 (`agentos_node/antigravity_one_hook.py`)**:
+   - 於 `build_injection()` 整合 `_build_cross_node_mesh_hint()`：當其他節點對當前 active project 推送新 IR 時，於 PreInvocation envelope 附加精簡 `cross_node_mesh_updates` 提醒（無更新或異常時靜默降級，不阻斷主流程）。
+3. **Verification (`tests/test_cross_node_mesh.py`)**:
+   - 新增 Phase 3 Event Bus 自動發射／去重不重複發射、Realm HTTP `/v1/mesh/events` 端到端往返、與 `antigravity_one_hook._build_cross_node_mesh_hint` 單元測試（7/7 PASS）。
+
+---
+
+## 2026-12-14 — Cross-Node Knowledge Mesh Phase 2: Node Query Contract & `one_query_mesh`
+
+1. **Unified Node Query Contract (`agent_core/cross_node_mesh.py`)**:
+   - 定義並實作 4 個標準跨節點查詢介面契約（`agentos.mesh.node-query/v1`）：`node.search`、`node.get_ir`、`node.get_raw_slice`（強制單次切片上限 200 行與密鑰攔截）、`node.ping_catalog`，並透過 `GET /v1/mesh/contract` 對外揭露。
+2. **`one_query_mesh` Realtime Query & Offline Fallback (`agent_core/cross_node_mesh.py`, `agent_core/realm_server.py`, `agentos_node/one_mcp.py`, `agentos_node/one_mcp_stdio.py`)**:
+   - 實作 `CrossNodeMeshStore.query_mesh()`：依序查詢 L3 目錄、對在線節點 Fan-out 查詢、依 `(node_id, ir_id)` 合併去重、離線節點自動降級回傳 Hub L1/L2 快照並附帶 `[Node | Date | Layer]` 與 `last_sync_at`。
+   - 於 Realm Fabric 新增 `POST /v1/mesh/query`，並於 ONE MCP（`one_mcp.py` / `one_mcp_stdio.py`）註冊 `one_query_mesh` 工具。
+3. **Verification (`tests/test_cross_node_mesh.py`)**:
+   - 單元測試覆蓋 Node Query Contract 驗證、在線 Fan-out 與離線降級合併去重、以及 Realm HTTP `/v1/mesh/query` 與 `/v1/mesh/contract` 端到端往返（6/6 PASS）。
+
+---
+
 ## 2026-12-10 — WBS-3 Phase 3: Complete Standalone Convergence for Final 13 `agent_core` Modules
 
 1. **Standalone Declaration Convergence (`agent_core/`)**:
@@ -29,6 +53,21 @@
 1. **Standalone Declaration Convergence (`agent_core/`)**:
    - 為 6 個獨立 CLI／協調器模組補上 `# agentos: standalone` 標記：`bounty_pdca_wake.py`、`bounty_probe_executor.py`、`executor_job_controller.py`、`monthly_report_coordinator.py`、`release_claim_coordinator.py`、`paw_clone_pool.py`。
    - `scripts/wiring_guard.py --all` 全量未接線模組數由 `19` 降至 `13`。
+
+---
+
+## 2026-12-14 — Complete Adopted Distributed `agentos_node` Modules & Fix `scripts/agentos_node.py` Shadowing
+
+1. **Missing Transitive Modules (`agentos_node/chatgpt_web_node.py`, `web_agent_adapter.py`, `remote_worker.py`, `codex_app_server_executor.py`, `provider_bridge.py`, `provider_bridge_server.py`)**:
+   - 補齊 PR #2476 收編 `agentos-distributed` 時遺漏的 6 個依賴模組，讓 `agentos-chatgpt-mcp.service`、`agentos-node.service`、`agentos-provider-bridge.service` 可完整從 `releases/core/current` 啟動。
+2. **Import Path Shadowing Fix (`scripts/agentos_mcp_server.py`, `scripts/agentos_node_daemon.py`, `scripts/provider_bridge.py`)**:
+   - 在 3 個入口腳本最上方調整 `sys.path`，確保 repo root 優先並排除 `scripts/` 目錄，避免 `scripts/agentos_node.py` 遮蔽根目錄的 `agentos_node/` 套件。
+3. **Structured `agentos_task` 404 Handling (`agentos_node/mcp_read_tools.py`)**:
+   - `get_task()` 攔截 Control Plane `HTTP 404 (not_found)`，改回傳結構化 `{"found": false, "status": "not_found", "task_id": ..., "error": "not_found", "http_status": 404}`，避免未處理例外被 MCP 連接器誤轉為 `INVALID_ARGUMENT`。
+4. **ONE `currentIR` `project_id` Fallback in `agentos_resume` (`agentos_node/chatgpt_web_node.py`)**:
+   - `build_bootstrap_from_attachment()` 在 `state.currentIR` 未內嵌 `project_id`（ONE `agentos.ir/v1` 外層結構）時，以淺拷貝補上外層已驗證之 `project_id` 再交由 `CanonicalIR.from_dict()` 驗證；若 `currentIR` 已含 `project_id` 仍嚴格拒絕跨專案 mismatch。
+5. **Verification**:
+   - `python3 -m unittest tests.test_adopted_distributed_entrypoints -v` 通過；`documentation_reality_guard.py --worktree` 通過。
 
 ---
 
@@ -1599,7 +1638,7 @@ This accepts the diagnostic reader, not isolation, try-on or IMAGE publication.
 
 ### Mio canonical wardrobe planning (source candidate)
 
-`scripts/tryon_render_worker.py` now supports **Nano Banana 3** (`gemini-nano-banana-3` via Gemini API, resolved through `agent_core.env_store` with free-tier key rotation `GEMINI_API_KEY` -> `GEMINI_API_KEY_1..3` + HTTP 429 cooldown skip before falling back to `GEMINI_API_PAID_KEY`, configurable via `AGENTOS_TRYON_PROVIDER` / `AGENTOS_TRYON_GEMINI_MODEL` / `AGENTOS_TRYON_BATCH_SIZE`) as the primary multi-item batch virtual try-on renderer (up to 3 items per API call) for both clothing and accessory layers, with automatic fallback to the legacy IDM-VTON / OmniTry providers when `AGENTOS_TRYON_PROVIDER=auto`. `scripts/deploy_mio_tryon_worker_user.sh` injects the full Gemini key chain via `agent_core.env_store` into the systemd service environment and uses a direct garment image URL for the live E2E probe.
+`scripts/tryon_render_worker.py` now supports **Nano Banana 3** (`gemini-nano-banana-3` via Gemini API, resolved through `agent_core.env_store` with free-tier key rotation `GEMINI_API_KEY` -> `GEMINI_API_KEY_1..3` + HTTP 429 cooldown skip before falling back to `GEMINI_API_PAID_KEY`, configurable via `AGENTOS_TRYON_PROVIDER` / `AGENTOS_TRYON_GEMINI_MODEL` / `AGENTOS_TRYON_BATCH_SIZE`) as the primary multi-item batch virtual try-on renderer (up to 3 items per API call) across all clothing and accessory layers (`upper_inner`, `upper_main`, `upper_body`, `lower_main`, `onepiece`, `upper_outer`, `socks`, `shoes`, `bag`, `accessory_1`, `accessory_2`, `accessories`), with automatic fallback to the legacy IDM-VTON / OmniTry providers when `AGENTOS_TRYON_PROVIDER=auto`. Before batch rendering, `tryon_render_worker.py` pre-validates each layer's `sourceImageUrl` (including upgrading NET `_color_` 40x40 swatch URLs to `_400_` full garment photos) and isolates invalid/403 URLs into `pendingLayers` (`invalid_source_image`) so a single broken garment URL does not abort the entire batch, crops full-body portrait garment reference photos to the target region (`upper_*` top 60%, `lower_main` bottom 65%) alongside per-layer garment-isolation and strict two-arm anatomy rules (preventing extra-arm hallucinations when draping bags over posed arms) in the Nano Banana 3 batch prompt so non-target garments cannot leak across layers, reuses the largest quality-accepted cached outfit subset (`largest_cached_subset`, e.g. reusing `{1,2,7}` to render `{1,2,5,7}` by only generating `{5}`), and automatically reports/updates try-on anomalies (`pendingLayers`, `layer_renderer_failed`, `invalid_source_image`, or `failed`) to GitHub Issue #2497 (deduplicated by `jobId`, controllable via `AGENTOS_TRYON_AUTO_ISSUE`). `scripts/deploy_mio_tryon_worker_user.sh` injects `HF_TOKEN` and the full Gemini key chain via `agent_core.env_store.get_env(..., prefer_process_env=False)` into the systemd service environment so stale process environment variables cannot shadow updated `.env` credentials, and uses a direct garment image URL for the live E2E probe. `agent_core/fitting_room_service.py` (tested by `tests/test_fitting_room_service.py`) provides the unified Fitting Room service layer where Mio is a preset subject (`subject_id="mio"`) and external users can register EXIF-stripped, TTL-bounded, owner-isolated subject photos, with caller-based Milkcat Credits billing (`.agent/governance/credit_pricing.json`: `fitting_room.cache_hit=0`, `fitting_room.tryon.batch=2`, owner/system waived, reserve on job creation, commit on AI render success, automatic refund on failure or cache hit); Next.js dashboard routes `dashboard/app/fitting-room/page.tsx`, `dashboard/app/api/fitting-room/subject/route.ts`, and `dashboard/app/api/fitting-room/render/route.ts` expose the unified Fitting Room UI (subject switcher + full-body photo upload + Credits balance/pricing) directly backed by `FittingRoomService`.
 
 `scripts/persona_wardrobe_sources.py` reuses the bounded reader above for internal
 outfit planning, post ideation and media readiness. It projects the existing
@@ -3215,6 +3254,11 @@ Added a unified proactive health, governance, and conversation digest tool to el
 
 - **Shared OAuth Bridge Multi-Host Support (`agent_core/shared_auth_bridge.py`)**: 擴充 `AUTHORIZED_HOSTS`（預設支援 `agentos.milkcat.org` 與 `studio.milkcat.org`）與 `allowed_hosts` 彈性白名單參數，透傳已驗證之第一方 `Host` / `X-Forwarded-Host` 並維持拒絕任意外部 Host；驗證：`tests/test_agentos_shared_auth_bridge.py`。
 
+### 2026-12-14 — Image2IR 與 Blender Headless IR23D 編譯器 (`tools/ir23d/`)
+
+- **Image2IR 抽取器 (`tools/ir23d/image2ir.py`)**：透過 `agent_core.env_store` 讀取 `GEMINI_API_KEY`，呼叫 Gemini Vision（`gemini-2.5-flash` 搭配 `gemini-2.0-flash` fallback）將 2D 角色基準圖解析為標準 `agentos.character-ir/v1` JSON。
+- **Blender Headless IR23D 編譯器 (`tools/ir23d/ir23d_compiler.py`)**：在無頭 Blender (`blender --background --python`) 中載入帶骨骼基礎素體、套用 IR 體型與色票參數並匯出保留完整 Humanoid 骨骼的 `.glb`，輸出 `agentos.ir23d-compile-receipt/v1` 回執。
+- **驗證**：`tests/test_ir23d_pipeline.py`。
 
 ### 2026-12-16 — Thin Client P0 Resource & OTA Convergence Bounds (`agentos_node/thin_client.py`, `agentos_node/thin_client_transport.py`)
 

@@ -669,6 +669,30 @@ def create_mcp_server(gateway: Gateway | None = None):
             data_root=getattr(one, "data_root", None),
         )
 
+    @server.tool()
+    def one_query_mesh(
+        query: str = "",
+        project: str = "",
+        node_id: str = "",
+        mode: str = "search",
+        ir_id: str = "",
+        conv_id: str = "",
+        top_k: int = 10,
+    ) -> dict[str, Any]:
+        """Query the Cross-Node Knowledge Mesh (L3 catalog -> fan-out -> offline Hub L1/L2 snapshot fallback)."""
+        from agent_core.cross_node_mesh import CrossNodeMeshStore
+
+        data_root = getattr(one, "data_root", None) or Path(os.environ.get("AGENT_DATA_ROOT", "/home/ubuntu/agent-data"))
+        return CrossNodeMeshStore(data_root).query_mesh(
+            query=query,
+            project=project.strip() or None,
+            node_id=node_id.strip() or None,
+            mode=mode.strip() or "search",
+            ir_id=ir_id.strip() or None,
+            conv_id=conv_id.strip() or None,
+            top_k=top_k,
+        )
+
     return server
 
 

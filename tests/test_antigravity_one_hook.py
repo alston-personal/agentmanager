@@ -96,6 +96,13 @@ class AntigravityOneHookTests(unittest.TestCase):
         self.assertEqual(envelope["executor_class"], "antigravity-gemini")
         self.assertTrue(envelope["executor_identity_bound"])
         self.assertEqual(envelope["selection_source"], "ONE_ACTIVE_CONTINUATION")
+        self.assertEqual(envelope["hydration_mode"], "pointer_only")
+        self.assertEqual(envelope["project_id"], "agentos-core")
+        self.assertEqual(envelope["ir_id"], "ir-core-152")
+        self.assertNotIn("canonical_ir", envelope)
+        self.assertNotIn("projected_ir", envelope)
+        self.assertNotIn("role_avatar", envelope)
+        self.assertLess(len(message), 1000)
 
     def test_acas_workspace_cannot_override_active_core_ir(self):
         gateway = FakeGateway()
@@ -109,7 +116,7 @@ class AntigravityOneHookTests(unittest.TestCase):
             selector=selector(),
         )
         envelope = envelope_from(output)
-        self.assertEqual(envelope["canonical_ir"]["project_id"], "agentos-core")
+        self.assertEqual(envelope["project_id"], "agentos-core")
         self.assertEqual(envelope["executor_class"], "antigravity-codex")
         self.assertEqual(gateway.resolved, ["agentos-core"])
         self.assertNotIn("/home/ubuntu/acas", json.dumps(envelope))
@@ -125,7 +132,7 @@ class AntigravityOneHookTests(unittest.TestCase):
             selector=selector(),
         )
         envelope = envelope_from(output)
-        self.assertEqual(envelope["canonical_ir"]["project_id"], "agentos-core")
+        self.assertEqual(envelope["project_id"], "agentos-core")
         self.assertNotIn("if-tv-station", json.dumps(envelope))
 
     def test_empty_workspace_still_hydrates_active_ir(self):
@@ -134,7 +141,7 @@ class AntigravityOneHookTests(unittest.TestCase):
             FakeGateway(),
             selector=selector(),
         )
-        self.assertEqual(envelope_from(output)["canonical_ir"]["project_id"], "agentos-core")
+        self.assertEqual(envelope_from(output)["project_id"], "agentos-core")
 
     def test_codex_model_binds_codex_executor(self):
         output = build_injection(
@@ -198,6 +205,55 @@ class AntigravityOneHookTests(unittest.TestCase):
 
         one_error = OneGatewayError("one_http_503")
         self.assertEqual(_safe_failure_code(one_error), "one_http_503")
+
+    def test_same_conversation_and_same_ir_dedupes_subsequent_turns(self):
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            seen_path = Path(tmpdir) / "seen.json"
+            with mock.patch.dict(os.environ, {"AGENTOS_PREINVOCATION_SEEN_PATH": str(seen_path)}):
+                first = build_injection(
+                    {"invocationNum": 0, "conversationId": "conv-dedupe-1", "modelName": "gemini-4-neon-low"},
+                    FakeGateway(),
+                    selector=selector(),
+                )
+                self.assertIn("injectSteps", first)
+
+                # Antigravity resets invocationNum=0 on every user turn; same conversation + same IR must skip.
+                second = build_injection(
+                    {"invocationNum": 0, "conversationId": "conv-dedupe-1", "modelName": "gemini-4-neon-low"},
+                    FakeGateway(),
+                    selector=selector(),
+                )
+                self.assertEqual(second, {})
+
+                # A different conversation still hydrates normally.
+                other_conv = build_injection(
+                    {"invocationNum": 0, "conversationId": "conv-dedupe-2", "modelName": "gemini-4-neon-low"},
+                    FakeGateway(),
+                    selector=selector(),
+                )
+                self.assertIn("injectSteps", other_conv)
+
+                # Same conversation must NOT be re-injected even if another conversation advances the IR;
+                # live updates should be pulled on-demand via one_resolve rather than pushed into context.
+                class NextIrGateway(FakeGateway):
+                    def resolve(self, project):
+                        res = super().resolve(project)
+                        res["execution_head"]["index_id"] = "idx-next"
+                        res["continuation"]["canonical_ir"]["index_id"] = "idx-next"
+                        res["continuation"]["canonical_ir"]["ir_id"] = "ir-next"
+                        return res
+
+                advanced = build_injection(
+                    {"invocationNum": 0, "conversationId": "conv-dedupe-1", "modelName": "gemini-4-neon-low"},
+                    NextIrGateway(),
+                    selector=selector(index_id="idx-next", ir_id="ir-next"),
+                )
+                self.assertEqual(advanced, {})
 
 
 if __name__ == "__main__":

@@ -126,6 +126,60 @@ def _audit_path() -> Path:
     return root / "runtime" / "antigravity-preinvocation-last.json"
 
 
+def _seen_path(data_root: Path) -> Path:
+    explicit = str(os.environ.get("AGENTOS_PREINVOCATION_SEEN_PATH") or "").strip()
+    if explicit:
+        return Path(explicit).expanduser()
+    return data_root / "runtime" / "antigravity-preinvocation-seen.json"
+
+
+def _load_seen_map(path: Path) -> dict[str, dict[str, Any]]:
+    try:
+        if path.is_symlink() or not path.exists():
+            return {}
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except Exception:
+        return {}
+
+
+def _is_already_hydrated(conv_hash: str | None, seen_path: Path) -> bool:
+    if not conv_hash:
+        return False
+    return conv_hash in _load_seen_map(seen_path)
+
+
+def _record_hydrated(conv_hash: str | None, signature: str, seen_path: Path) -> None:
+    if not conv_hash or seen_path.is_symlink():
+        return
+    try:
+        seen = _load_seen_map(seen_path)
+        seen[conv_hash] = {"signature": signature, "recorded_at": _now()}
+        # Keep bounded to the most recent 200 conversations.
+        if len(seen) > 200:
+            ordered = sorted(
+                seen.items(),
+                key=lambda item: str((item[1] or {}).get("recorded_at") or ""),
+            )
+            seen = dict(ordered[-200:])
+        seen_path.parent.mkdir(parents=True, exist_ok=True)
+        fd, raw = tempfile.mkstemp(prefix=".antigravity-seen-", suffix=".tmp", dir=str(seen_path.parent))
+        tmp = Path(raw)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                os.fchmod(handle.fileno(), 0o640)
+                json.dump(seen, handle, ensure_ascii=False, sort_keys=True)
+                handle.write("\n")
+                handle.flush()
+            os.replace(tmp, seen_path)
+            tmp = None
+        finally:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
+    except Exception:
+        pass
+
+
 def _conversation_hash(value: Any) -> str | None:
     raw = str(value or "").strip()
     if not raw:
@@ -219,6 +273,26 @@ def _build_projected_ir(
         }
 
 
+def _build_cross_node_mesh_hint(
+    data_root: Path,
+    *,
+    project_id: str,
+    current_node_id: str | None = None,
+) -> dict[str, Any] | None:
+    """產出跨節點知識網 IR 更新提醒（有更新才回傳，失敗不阻斷主流程）。"""
+    try:
+        from agent_core.cross_node_mesh import CrossNodeMeshStore
+
+        hint = CrossNodeMeshStore(data_root).build_preinvocation_hint(
+            project=project_id,
+            current_node_id=current_node_id,
+            limit=5,
+        )
+        return hint if hint.get("has_updates") else None
+    except Exception:
+        return None
+
+
 def build_injection(
     payload: dict[str, Any],
     gateway: OracleLocalGateway | None = None,
@@ -254,55 +328,50 @@ def build_injection(
             f"canonical={index_id}/{canonical_ir_id}"
         )
 
-    ir = _compact_ir(result, execution_head, canonical_ir, index_id)
-    executor_class, identity_bound = _executor_identity(payload.get("modelName"))
     resolved_data_root = (
         getattr(one, "data_root", None)
         or Path(os.environ.get("AGENT_DATA_ROOT", "/home/ubuntu/agent-data"))
     )
-    query_intent = str(
-        payload.get("userPrompt")
-        or payload.get("prompt")
-        or ir.get("goal")
-        or ""
-    )
+    conv_hash = _conversation_hash(payload.get("conversationId"))
+    ir_signature = f"{project_id}|{selector_index}|{selector_ir}"
+    seen_file = _seen_path(resolved_data_root)
+    if _is_already_hydrated(conv_hash, seen_file):
+        return {}
+
+    executor_class, identity_bound = _executor_identity(payload.get("modelName"))
 
     envelope = {
         "schema": HOOK_SCHEMA,
         "source": SOURCE,
         "selection_source": "ONE_ACTIVE_CONTINUATION",
+        "hydration_mode": "pointer_only",
+        "project_id": project_id,
+        "index_id": selector_index,
+        "ir_id": selector_ir,
         "active_selector": {
             "project_id": project_id,
             "index_id": selector_index,
             "ir_id": selector_ir,
         },
-        "status_schema": status.get("schema"),
-        "connected": True,
-        "realm_id": status.get("realm_id"),
-        "node_id": status.get("node_id"),
-        "surface": "antigravity",
         "executor_class": executor_class,
         "executor_identity_bound": identity_bound,
-        "executor_identity_source": "preinvocation-modelName",
         "model_name": payload.get("modelName"),
         "credential_exposed": False,
-        "role_avatar": _load_atlas_avatar(resolved_data_root),
-        "projected_ir": _build_projected_ir(ir, resolved_data_root, query_intent=query_intent),
-        "canonical_ir": ir,
     }
+    mesh_hint = _build_cross_node_mesh_hint(
+        resolved_data_root,
+        project_id=project_id,
+        current_node_id=str(status.get("node_id") or "").strip() or None,
+    )
+    if mesh_hint:
+        envelope["cross_node_mesh_updates"] = mesh_hint
     message = (
-        "AgentOS ONE canonical IR hydration. ONE_ACTIVE_CONTINUATION selected this "
-        "continuation before the model was called. The IDE workspace path is not "
-        "a continuation authority and must not replace this state. Do not replace "
-        "the Canonical IR with workspace enumeration, Pulse/PM2 scans, local-memory "
-        "reconstruction, or vendor history. Newer explicit user intent still wins. "
-        "Continue from canonical_ir.goal / pending_tasks / continuation / next_action "
-        "and obey mutation_allowed. When reporting bootstrap provenance, state "
-        "source=ONE_PREINVOCATION_IR, selection_source=ONE_ACTIVE_CONTINUATION, and "
-        "include project_id + index_id + ir_id + executor_class + model_name. If "
-        "executor_identity_bound=false, do not guess the executor identity.\n"
+        "AgentOS ONE pointer (hydrated once per conversation). "
+        "Workspace path is not continuation authority; newer explicit user intent wins. "
+        "Call one_resolve(project) on demand if you need the full Canonical IR.\n"
         + json.dumps(envelope, ensure_ascii=False, sort_keys=True)
     )
+    _record_hydrated(conv_hash, ir_signature, seen_file)
     return {"injectSteps": [{"ephemeralMessage": message}]}
 
 
