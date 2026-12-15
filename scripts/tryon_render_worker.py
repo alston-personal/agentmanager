@@ -7,6 +7,7 @@ import os
 import hashlib
 import inspect
 import io
+import itertools
 import sys
 import time
 import shutil
@@ -335,7 +336,11 @@ def resolve_gemini_api_key() -> str | None:
     return chain[0][1] if chain else None
 
 
-def _load_image_b64(source: str, default_suffix: str) -> tuple[str, str, list[Path]]:
+def _load_image_b64(
+    source: str,
+    default_suffix: str,
+    crop_layer: str | None = None,
+) -> tuple[str, str, list[Path]]:
     temp_paths: list[Path] = []
     if source.startswith(("http://", "https://")):
         local_path = download_input(source, default_suffix)
@@ -346,8 +351,17 @@ def _load_image_b64(source: str, default_suffix: str) -> tuple[str, str, list[Pa
             raise RuntimeError(f"image input missing: {source}")
 
     with Image.open(local_path) as img:
+        rgb = img.convert("RGB")
+        w, h = rgb.size
+        # For full-body portrait model photos, crop to the target garment region so
+        # non-target items (e.g. a pants photo's short-sleeve T-shirt) cannot leak.
+        if crop_layer and h >= int(w * 1.15):
+            if crop_layer in {"upper_inner", "upper_main", "upper_outer"}:
+                rgb = rgb.crop((0, 0, w, int(h * 0.60)))
+            elif crop_layer == "lower_main":
+                rgb = rgb.crop((0, int(h * 0.35), w, h))
         buf = io.BytesIO()
-        img.convert("RGB").save(buf, format="JPEG", quality=92)
+        rgb.save(buf, format="JPEG", quality=92)
         encoded = base64.b64encode(buf.getvalue()).decode("ascii")
     return "image/jpeg", encoded, temp_paths
 
@@ -385,7 +399,7 @@ def nano_banana_try_on_batch(
             "bag": "Extract ONLY the bag/handbag; strictly IGNORE any clothing in this reference image.",
         }
         for idx, (layer, garment_url, description) in enumerate(items, start=2):
-            g_mime, g_b64, g_temps = _load_image_b64(garment_url, ".jpg")
+            g_mime, g_b64, g_temps = _load_image_b64(garment_url, ".jpg", crop_layer=layer)
             temp_inputs.extend(g_temps)
             rule = layer_isolation_rules.get(
                 layer,
@@ -872,15 +886,37 @@ def longest_cached_prefix(
     job: dict[str, Any],
     target_layers: list[str],
 ) -> tuple[list[str], str | None, Path | None]:
-    # Only reuse a prefix of the canonical render order. Reusing an arbitrary
-    # subset could bake layers in the wrong order and make later passes lie
-    # about the visual result.
     for end in range(len(target_layers) - 1, 0, -1):
         prefix = target_layers[:end]
         hit = cached_render(job, prefix)
         if hit is not None:
             key, cached = hit
             return prefix, key, cached
+    return [], None, None
+
+
+def largest_cached_subset(
+    job: dict[str, Any],
+    target_layers: list[str],
+) -> tuple[list[str], str | None, Path | None]:
+    """Find the largest quality-accepted cached subset of target_layers (e.g. {1,2,7} for {1,2,5,7})."""
+    if len(target_layers) <= 1:
+        return [], None, None
+    # Prefer contiguous prefix first when tied in size.
+    for size in range(len(target_layers) - 1, 0, -1):
+        prefix = target_layers[:size]
+        hit = cached_render(job, prefix)
+        if hit is not None:
+            key, cached = hit
+            return prefix, key, cached
+        for combo in itertools.combinations(target_layers, size):
+            subset = list(combo)
+            if subset == prefix:
+                continue
+            hit = cached_render(job, subset)
+            if hit is not None:
+                key, cached = hit
+                return subset, key, cached
     return [], None, None
 
 
@@ -961,22 +997,21 @@ def process_job(path: Path, job: dict[str, Any]) -> None:
     pending_layers: list[str] = []
     warnings: list[dict[str, str]] = []
 
-    prefix_layers, prefix_cache_key, prefix_cache_path = longest_cached_prefix(job, target_layers)
-    start_index = 0
+    prefix_layers, prefix_cache_key, prefix_cache_path = largest_cached_subset(job, target_layers)
     if prefix_cache_path is not None:
         person_url = str(prefix_cache_path)
         rendered_layers.extend(prefix_layers)
-        start_index = len(prefix_layers)
         provider_outputs.append(
             {
                 "layer": "+".join(prefix_layers),
-                "provider": "real-render-cache-prefix",
+                "provider": "real-render-cache-subset",
                 "providerSpace": "local-cache",
                 "output": str(prefix_cache_path),
             }
         )
 
-    remaining_layers = target_layers[start_index:]
+    remaining_layers = [layer for layer in target_layers if layer not in prefix_layers]
+    start_index = len(prefix_layers)
     batch_handled = False
     if (
         len(remaining_layers) > 1
