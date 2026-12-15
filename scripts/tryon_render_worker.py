@@ -214,6 +214,9 @@ class _ImageMetaParser(HTMLParser):
 
 
 def resolve_input_image_url(url: str) -> str:
+    # NET `_color_` URLs are 40x40 color swatches, not garment photos; upgrade to `_400_`.
+    if "net.wimg.tw/" in url and "_color_" in url:
+        url = url.replace("_color_", "_400_")
     req = urllib.request.Request(
         url,
         headers={
