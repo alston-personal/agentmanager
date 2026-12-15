@@ -1008,6 +1008,16 @@ def process_job(path: Path, job: dict[str, Any]) -> None:
     # cached render and only compute the newly added layers. This is especially
     # important for quota-bound any-item providers such as shoes and bags.
     person_url = BASE_BODY_URL
+    requested_body = job.get("input", {}).get("baseBodyAsset")
+    if isinstance(requested_body, str) and requested_body.strip():
+        candidate_body = Path(requested_body.strip())
+        user_subjects_root = (DATA_ROOT / "projects" / "dressup-simulator" / "user_subjects").resolve()
+        try:
+            resolved_body = candidate_body.resolve()
+            if resolved_body.is_relative_to(user_subjects_root) and resolved_body.is_file():
+                person_url = str(resolved_body)
+        except Exception:
+            pass
     seed_base = abs(hash(job["jobId"])) % 100000
     provider_outputs: list[dict[str, Any]] = []
     rendered_layers: list[str] = []
@@ -1214,9 +1224,20 @@ def process_job(path: Path, job: dict[str, Any]) -> None:
         "cacheKey": cache_key,
         "prefixCacheKey": prefix_cache_key,
     }
+    _settle_job_billing(job)
     atomic_write(path, job)
     update_current(job)
     report_tryon_anomaly_to_github(job)
+
+
+def _settle_job_billing(job: dict[str, Any]) -> None:
+    if not isinstance(job.get("billing"), dict) or not job["billing"].get("reservationId"):
+        return
+    try:
+        from agent_core.fitting_room_service import FittingRoomService
+        FittingRoomService(data_root=DATA_ROOT).settle_tryon_job(job)
+    except Exception:
+        pass
 
 
 def _should_report_tryon_anomaly(job: dict[str, Any]) -> bool:
@@ -1304,6 +1325,7 @@ def mark_failed(path: Path, job: dict[str, Any], exc: Exception) -> None:
         "code": "renderer_failed",
         "message": f"{type(exc).__name__}: {exc}"[:1000],
     }
+    _settle_job_billing(job)
     atomic_write(path, job)
     update_current(job)
     report_tryon_anomaly_to_github(job)
