@@ -410,7 +410,7 @@ def nano_banana_try_on_batch(
             "onepiece": "Extract ONLY the one-piece dress/jumpsuit; strictly IGNORE shoes, bags, or accessories in this reference image.",
             "shoes": "Extract ONLY the footwear/shoes and put them on BOTH feet of the person in Image 1; strictly IGNORE any clothing in this reference image.",
             "socks": "Extract ONLY the socks and wear them naturally on BOTH ankles/feet (visible above the shoes if applicable); strictly IGNORE any other items in this reference image.",
-            "bag": "Extract ONLY the bag/handbag and drape it naturally over one of the person's EXISTING shoulders or forearms—NEVER add a third arm or extra hand to hold it; strictly IGNORE any clothing in this reference image.",
+            "bag": "Extract ONLY the bag/handbag and wear or carry it naturally using one of the person's TWO real arms (either draped over a shoulder/forearm OR naturally adjusting one arm's pose to hold it)—NEVER add a third arm or extra hand; strictly IGNORE any clothing in this reference image.",
             "accessory_1": "Extract ONLY this primary accessory (e.g. cap/hat/headwear) and wear it naturally on the person in Image 1 without distorting face identity or hair; strictly IGNORE any other items.",
             "accessory_2": "Extract ONLY this secondary accessory (e.g. scarf/neckwear/belt) and drape or wear it naturally on the person in Image 1; strictly IGNORE any other items.",
             "accessories": "Extract ONLY this fashion accessory and wear it naturally on the person in Image 1; strictly IGNORE any other items.",
@@ -436,7 +436,7 @@ def nano_banana_try_on_batch(
             "all other garments worn by the reference model (for example, NEVER copy the T-shirt/top from a lower_main pants photo, "
             "and NEVER copy the pants from an upper_main top photo). "
             "STRICT ANATOMY RULE: The person MUST have EXACTLY TWO arms and TWO hands—NEVER generate a third arm, extra hand, or extra limb. "
-            "If both arms in Image 1 are already posed (e.g., near the chin and waist), drape any bag/tote over an existing shoulder or forearm rather than adding an arm. "
+            "You may naturally adjust one arm's pose to hold or carry a bag/accessory if needed, or drape it over a shoulder/forearm, as long as the person has strictly two arms total. "
             "Every listed layer MUST be visibly applied:\n"
             + "\n".join(item_lines)
         )
