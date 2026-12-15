@@ -69,24 +69,34 @@ BASE_BODY_URL = os.environ.get(
 CLOTHING_SUPPORTED = {
     "upper_inner": "upper garment",
     "upper_main": "upper garment",
+    "upper_body": "upper garment",
     "upper_outer": "outerwear",
     "lower_main": "lower garment",
     "onepiece": "one-piece garment",
 }
 
 ANY_ITEM_SUPPORTED = {
+    "socks": "socks",
     "shoes": "shoe",
     "bag": "bag",
+    "accessory_1": "headwear or primary accessory",
+    "accessory_2": "scarf or secondary accessory",
+    "accessories": "fashion accessory",
 }
 
 ORDER = [
     "upper_inner",
     "upper_main",
+    "upper_body",
     "lower_main",
     "onepiece",
     "upper_outer",
+    "socks",
     "shoes",
     "bag",
+    "accessory_1",
+    "accessory_2",
+    "accessories",
 ]
 
 
@@ -399,7 +409,11 @@ def nano_banana_try_on_batch(
             "lower_main": "Extract ONLY the lower-body trousers/pants/skirt (exact waist/tie detail, silhouette, color, length); strictly IGNORE the top/T-shirt, shoes, or bags worn by the model in this reference image.",
             "onepiece": "Extract ONLY the one-piece dress/jumpsuit; strictly IGNORE shoes, bags, or accessories in this reference image.",
             "shoes": "Extract ONLY the footwear/shoes and put them on BOTH feet of the person in Image 1; strictly IGNORE any clothing in this reference image.",
+            "socks": "Extract ONLY the socks and wear them naturally on BOTH ankles/feet (visible above the shoes if applicable); strictly IGNORE any other items in this reference image.",
             "bag": "Extract ONLY the bag/handbag; strictly IGNORE any clothing in this reference image.",
+            "accessory_1": "Extract ONLY this primary accessory (e.g. cap/hat/headwear) and wear it naturally on the person in Image 1 without distorting face identity or hair; strictly IGNORE any other items.",
+            "accessory_2": "Extract ONLY this secondary accessory (e.g. scarf/neckwear/belt) and drape or wear it naturally on the person in Image 1; strictly IGNORE any other items.",
+            "accessories": "Extract ONLY this fashion accessory and wear it naturally on the person in Image 1; strictly IGNORE any other items.",
         }
         for idx, (layer, garment_url, description) in enumerate(items, start=2):
             g_mime, g_b64, g_temps = _load_image_b64(garment_url, ".jpg", crop_layer=layer)
