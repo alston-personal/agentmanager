@@ -10,6 +10,7 @@ import io
 import sys
 import time
 import shutil
+import subprocess
 import tempfile
 import urllib.request
 import urllib.parse
@@ -966,6 +967,7 @@ def process_job(path: Path, job: dict[str, Any]) -> None:
         and (TRYON_PROVIDER_MODE == "nano-banana-3" or resolve_gemini_api_key())
     ):
         batchable: list[tuple[str, str, str]] = []
+        valid_remaining: list[str] = []
         for layer in remaining_layers:
             item = selected[layer]
             source_url = item.get("sourceImageUrl") if isinstance(item, dict) else None
@@ -973,10 +975,24 @@ def process_job(path: Path, job: dict[str, Any]) -> None:
                 pending_layers.append(layer)
                 warnings.append({"layer": layer, "code": "missing_source_image"})
                 continue
+            try:
+                resolved_url = resolve_input_image_url(source_url)
+            except Exception as url_exc:
+                pending_layers.append(layer)
+                warnings.append(
+                    {
+                        "layer": layer,
+                        "code": "invalid_source_image",
+                        "message": f"{type(url_exc).__name__}: {url_exc}"[:700],
+                    }
+                )
+                continue
             garment_name = str(item.get("name") or "garment") if isinstance(item, dict) else "garment"
             layer_label = CLOTHING_SUPPORTED.get(layer) or ANY_ITEM_SUPPORTED.get(layer) or layer
-            batchable.append((layer, source_url, f"{garment_name}; {layer_label}"))
+            batchable.append((layer, resolved_url, f"{garment_name}; {layer_label}"))
+            valid_remaining.append(layer)
 
+        remaining_layers = valid_remaining
         if batchable:
             try:
                 for chunk_start in range(0, len(batchable), NANO_BANANA_BATCH_SIZE):
@@ -1131,6 +1147,85 @@ def process_job(path: Path, job: dict[str, Any]) -> None:
     }
     atomic_write(path, job)
     update_current(job)
+    report_tryon_anomaly_to_github(job)
+
+
+def _should_report_tryon_anomaly(job: dict[str, Any]) -> bool:
+    if job.get("status") == "failed":
+        return True
+    output = job.get("output") if isinstance(job.get("output"), dict) else {}
+    if output.get("pendingLayers"):
+        return True
+    warnings = output.get("warnings") if isinstance(output.get("warnings"), list) else []
+    reportable_codes = {
+        "invalid_source_image",
+        "missing_source_image",
+        "layer_renderer_failed",
+        "nano_banana_batch_fallback",
+    }
+    return any(isinstance(w, dict) and w.get("code") in reportable_codes for w in warnings)
+
+
+def report_tryon_anomaly_to_github(job: dict[str, Any]) -> dict[str, Any] | None:
+    """自動將試穿異常（缺層、壞圖連結、渲染失敗）登記或更新至追蹤 GitHub Issue（不阻斷主流程）。"""
+    if os.environ.get("AGENTOS_TRYON_AUTO_ISSUE", "1").strip() == "0":
+        return None
+    if not _should_report_tryon_anomaly(job):
+        return None
+
+    job_id = str(job.get("jobId") or "").strip()
+    if not job_id:
+        return None
+
+    state_file = DATA_ROOT / "projects" / "dressup-simulator" / "render_jobs" / "anomaly_issue_reported.json"
+    reported: dict[str, Any] = read_json(state_file) or {}
+    reported_jobs = reported.get("reportedJobIds") if isinstance(reported.get("reportedJobIds"), list) else []
+    if job_id in reported_jobs:
+        return {"skipped": "already_reported", "jobId": job_id}
+
+    repo = os.environ.get("AGENTOS_TRYON_ISSUE_REPO", "alston-personal/agentmanager").strip()
+    issue_number = os.environ.get("AGENTOS_TRYON_ISSUE_NUMBER", "2497").strip()
+    output = job.get("output") if isinstance(job.get("output"), dict) else {}
+    warnings = output.get("warnings") if isinstance(output.get("warnings"), list) else []
+    warning_lines = [
+        f"- `{w.get('layer')}` / `{w.get('code')}`: {str(w.get('message') or '')[:300]}"
+        for w in warnings[:8]
+        if isinstance(w, dict)
+    ]
+    error_obj = job.get("error") if isinstance(job.get("error"), dict) else None
+    body_lines = [
+        f"### 自動回報：澪試穿生成異常 (`{job_id}`)",
+        f"- **時間 (UTC)**：`{utc_now()}`",
+        f"- **狀態**：`{job.get('status')}`",
+        f"- **已渲染圖層**：`{output.get('renderedLayers') or []}`",
+        f"- **未完成圖層**：`{output.get('pendingLayers') or []}`",
+    ]
+    if error_obj:
+        body_lines.append(f"- **錯誤**：`{error_obj.get('code')}` — {str(error_obj.get('message') or '')[:400]}")
+    if warning_lines:
+        body_lines.append("- **警告明細**：")
+        body_lines.extend(warning_lines)
+    body = "\n".join(body_lines)
+
+    try:
+        if issue_number:
+            cmd = ["gh", "issue", "comment", issue_number, "--repo", repo, "--body", body]
+        else:
+            cmd = [
+                "gh", "issue", "create", "--repo", repo,
+                "--title", "[Mio Wardrobe] 試穿生成異常自動回報",
+                "--body", body,
+            ]
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=20, check=False)
+        if proc.returncode != 0:
+            return {"error": (proc.stderr or proc.stdout).strip()[:300]}
+        reported_jobs = (reported_jobs + [job_id])[-200:]
+        reported["reportedJobIds"] = reported_jobs
+        reported["lastUpdatedAt"] = utc_now()
+        atomic_write(state_file, reported)
+        return {"reported": True, "jobId": job_id, "url": proc.stdout.strip()}
+    except Exception as exc:
+        return {"error": f"{type(exc).__name__}: {exc}"[:300]}
 
 
 def mark_failed(path: Path, job: dict[str, Any], exc: Exception) -> None:
@@ -1142,6 +1237,7 @@ def mark_failed(path: Path, job: dict[str, Any], exc: Exception) -> None:
     }
     atomic_write(path, job)
     update_current(job)
+    report_tryon_anomaly_to_github(job)
 
 
 def next_job() -> tuple[Path, dict[str, Any]] | None:
