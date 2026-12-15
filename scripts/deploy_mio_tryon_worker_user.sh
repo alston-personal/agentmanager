@@ -26,13 +26,13 @@ HF_TOKEN_VALUE="$(python3 -c '
 import sys
 sys.path.insert(0, "/home/ubuntu/agentmanager")
 from agent_core.env_store import get_env
-print((get_env("HF_TOKEN") or "").strip())
+print((get_env("HF_TOKEN", prefer_process_env=False) or "").strip())
 ')"
 GEMINI_API_KEY_VALUE="$(python3 -c '
 import sys
 sys.path.insert(0, "/home/ubuntu/agentmanager")
 from agent_core.env_store import get_env
-print((get_env("GEMINI_API_KEY") or get_env("GEMINI_API_PAID_KEY") or "").strip())
+print((get_env("GEMINI_API_KEY", prefer_process_env=False) or get_env("GEMINI_API_PAID_KEY", prefer_process_env=False) or "").strip())
 ')"
 test -n "$HF_TOKEN_VALUE" || { echo "mio_tryon_deploy=HF_TOKEN_EMPTY" >&2; exit 3; }
 
@@ -85,7 +85,7 @@ keys = [
 ]
 lines = []
 for k in keys:
-    v = (get_env(k) or "").strip()
+    v = (get_env(k, prefer_process_env=False) or "").strip()
     if v:
         lines.append(f"{k}={v}\n")
 Path(sys.argv[1]).write_text("".join(lines), encoding="utf-8")
