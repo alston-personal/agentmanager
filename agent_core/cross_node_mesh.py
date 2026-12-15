@@ -23,6 +23,9 @@ L3_SCHEMA_VERSION = "agentos.mesh.l3-catalog/v1"
 RECEIPT_SCHEMA_VERSION = "agentos.mesh.receipt/v1"
 NODE_QUERY_CONTRACT_VERSION = "agentos.mesh.node-query/v1"
 MESH_QUERY_RESULT_VERSION = "agentos.mesh.query-result/v1"
+MESH_EVENT_SCHEMA_VERSION = "agentos.mesh.event/v1"
+MESH_PREINVOCATION_HINT_VERSION = "agentos.mesh.preinvocation-hint/v1"
+ALLOWED_MESH_EVENT_TYPES = frozenset({"mesh.ir.updated", "mesh.delta.updated", "mesh.catalog.updated"})
 MAX_RAW_SLICE_LINES = 200
 
 L1_REQUIRED_FIELDS = (
@@ -171,6 +174,7 @@ class CrossNodeMeshStore:
         self.l3_dir = self.root / "l3"
         self.receipts_dir = self.root / "receipts"
         self.l1_index_path = self.root / "l1_index.json"
+        self.events_path = self.root / "events.jsonl"
 
     def _record_receipt(
         self,
@@ -252,6 +256,16 @@ class CrossNodeMeshStore:
             "path": str(l1_path.relative_to(self.root)),
         }
         _atomic_write_json(self.l1_index_path, index)
+
+        self.emit_event(
+            event_type="mesh.ir.updated",
+            node_id=node_id,
+            project=normalized["project"],
+            ir_id=ir_id,
+            summary=normalized["summary"][:200],
+            version=version,
+            source_event_id=event_id,
+        )
 
         return self._record_receipt(
             event_id=event_id,
@@ -701,6 +715,142 @@ class CrossNodeMeshStore:
             "degraded_nodes": degraded_nodes,
             "count": len(merged[: max(1, min(top_k, 100))]),
             "items": merged[: max(1, min(top_k, 100))],
+        }
+
+    def emit_event(
+        self,
+        *,
+        event_type: str,
+        node_id: str,
+        project: str | None = None,
+        ir_id: str | None = None,
+        summary: str = "",
+        version: int | None = None,
+        source_event_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Append a sanitized cross-node mesh event to the Hub Event Bus log."""
+        clean_type = str(event_type or "").strip()
+        if clean_type not in ALLOWED_MESH_EVENT_TYPES:
+            raise ValueError(f"unsupported mesh event_type: {clean_type!r}")
+        clean_node = str(node_id or "").strip()
+        if not clean_node or not _SAFE_ID_RE.match(clean_node):
+            raise ValueError(f"invalid node_id for mesh event: {clean_node!r}")
+        emitted_at = _utc_now_iso()
+        record: dict[str, Any] = {
+            "schema_version": MESH_EVENT_SCHEMA_VERSION,
+            "event_type": clean_type,
+            "node_id": clean_node,
+            "project": str(project or "").strip() or None,
+            "ir_id": str(ir_id or "").strip() or None,
+            "summary": str(summary or "").strip()[:200],
+            "version": int(version) if version is not None else None,
+            "source_event_id": str(source_event_id or "").strip() or None,
+            "emitted_at": emitted_at,
+        }
+        _check_no_secrets_or_raw_l0(record)
+        digest = _canonical_hash(record)[:16]
+        record["event_id"] = f"evt_{digest}"
+
+        self.events_path.parent.mkdir(parents=True, exist_ok=True)
+        with self.events_path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+        return record
+
+    def list_events(
+        self,
+        *,
+        project: str | None = None,
+        exclude_node_id: str | None = None,
+        since: str | None = None,
+        event_type: str | None = None,
+        limit: int = 20,
+    ) -> dict[str, Any]:
+        """List recent cross-node mesh events (newest first) with optional filters."""
+        capped_limit = max(1, min(int(limit or 20), 100))
+        events: list[dict[str, Any]] = []
+        if self.events_path.is_file():
+            for raw in self.events_path.read_text(encoding="utf-8").splitlines():
+                line = raw.strip()
+                if not line:
+                    continue
+                try:
+                    ev = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(ev, dict):
+                    continue
+                if project and str(ev.get("project") or "") != project:
+                    continue
+                if exclude_node_id and str(ev.get("node_id") or "") == exclude_node_id:
+                    continue
+                if event_type and str(ev.get("event_type") or "") != event_type:
+                    continue
+                if since and str(ev.get("emitted_at") or "") <= since:
+                    continue
+                events.append(ev)
+
+        events.reverse()
+        selected = events[:capped_limit]
+        return {
+            "schema_version": MESH_EVENT_SCHEMA_VERSION,
+            "count": len(selected),
+            "latest_event_id": selected[0].get("event_id") if selected else None,
+            "latest_emitted_at": selected[0].get("emitted_at") if selected else None,
+            "events": selected,
+        }
+
+    def build_preinvocation_hint(
+        self,
+        *,
+        project: str,
+        current_node_id: str | None = None,
+        since: str | None = None,
+        limit: int = 5,
+    ) -> dict[str, Any]:
+        """Build a compact cross-node IR update reminder for PreInvocation hydration."""
+        listing = self.list_events(
+            project=project,
+            exclude_node_id=current_node_id,
+            since=since,
+            event_type="mesh.ir.updated",
+            limit=limit,
+        )
+        raw_events = listing.get("events") or []
+        updates: list[dict[str, Any]] = []
+        seen_pairs: set[tuple[str, str]] = set()
+        for ev in raw_events:
+            node_id = str(ev.get("node_id") or "")
+            ir_id = str(ev.get("ir_id") or "")
+            pair = (node_id, ir_id)
+            if pair in seen_pairs:
+                continue
+            seen_pairs.add(pair)
+            updates.append(
+                {
+                    "event_id": ev.get("event_id"),
+                    "node_id": node_id,
+                    "ir_id": ir_id,
+                    "project": ev.get("project"),
+                    "updated_at": ev.get("emitted_at"),
+                    "summary": ev.get("summary"),
+                }
+            )
+        has_updates = bool(updates)
+        nodes = sorted({u["node_id"] for u in updates if u.get("node_id")})
+        hint_text = (
+            f"Cross-node mesh has {len(updates)} IR update(s) for {project} from {', '.join(nodes)}; "
+            "call one_query_mesh if you need details."
+            if has_updates
+            else ""
+        )
+        return {
+            "schema_version": MESH_PREINVOCATION_HINT_VERSION,
+            "project": project,
+            "has_updates": has_updates,
+            "update_count": len(updates),
+            "nodes": nodes,
+            "updates": updates,
+            "hint_text": hint_text,
         }
 
 

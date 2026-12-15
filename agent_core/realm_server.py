@@ -1106,6 +1106,23 @@ class RealmRequestHandler(BaseHTTPRequestHandler):
 
                 self._send(200, {'ok': True, 'contract': node_query_contract_spec()})
                 return
+            if parsed.path == '/v1/mesh/events':
+                query = parse_qs(parsed.query)
+                self._authenticate_mesh_reader(query)
+                project = (query.get('project') or [''])[0].strip() or None
+                exclude_node_id = (query.get('exclude_node_id') or [''])[0].strip() or None
+                since = (query.get('since') or [''])[0].strip() or None
+                event_type = (query.get('event_type') or [''])[0].strip() or None
+                limit_raw = (query.get('limit') or ['20'])[0].strip() or '20'
+                result = self._mesh_store().list_events(
+                    project=project,
+                    exclude_node_id=exclude_node_id,
+                    since=since,
+                    event_type=event_type,
+                    limit=int(limit_raw),
+                )
+                self._send(200, {'ok': True, **result})
+                return
             if parsed.path == '/v1/mesh/catalog':
                 query = parse_qs(parsed.query)
                 self._authenticate_mesh_reader(query)
@@ -1384,6 +1401,24 @@ class RealmRequestHandler(BaseHTTPRequestHandler):
                 else:
                     receipt = store.ingest_l3_catalog(body, authenticated_node_id=node_id)
                 self._send(200, {'ok': True, 'receipt': receipt})
+                return
+            if parsed.path == '/v1/mesh/events':
+                body = self._json_body()
+                token = self._bearer()
+                node_id = str(body.get('node_id') or body.get('auth_node_id') or '').strip()
+                if not node_id:
+                    raise ValueError('node_id is required')
+                self.fabric.authenticate(node_id, token)
+                event = self._mesh_store().emit_event(
+                    event_type=str(body.get('event_type') or 'mesh.ir.updated'),
+                    node_id=node_id,
+                    project=str(body.get('project') or '').strip() or None,
+                    ir_id=str(body.get('ir_id') or '').strip() or None,
+                    summary=str(body.get('summary') or ''),
+                    version=body.get('version'),
+                    source_event_id=str(body.get('source_event_id') or '').strip() or None,
+                )
+                self._send(200, {'ok': True, 'event': event})
                 return
             if parsed.path == '/v1/mesh/query':
                 body = self._json_body()

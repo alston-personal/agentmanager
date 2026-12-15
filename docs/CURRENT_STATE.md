@@ -1,3 +1,15 @@
+## 2026-12-14 — Cross-Node Knowledge Mesh Phase 3: Event Bus & PreInvocation Cross-Node IR Update Hint
+
+1. **Mesh Event Bus (`agent_core/cross_node_mesh.py`, `agent_core/realm_server.py`)**:
+   - 新增 append-only Event Bus 日誌（`$AGENT_DATA_ROOT/cross-node-mesh/events.jsonl`，schema `agentos.mesh.event/v1`）；`ingest_l1()` 接受新版本 IR 時自動發射 `mesh.ir.updated` 事件（去重不重複發射），並提供 `emit_event()`、`list_events()` 與 `build_preinvocation_hint()`。
+   - 於 Realm Fabric 新增 `GET /v1/mesh/events` 與 `POST /v1/mesh/events` 認證端點，支援依 `project`、`exclude_node_id`、`since`、`event_type` 篩選跨節點事件。
+2. **PreInvocation 跨節點 IR 更新提醒 (`agentos_node/antigravity_one_hook.py`)**:
+   - 於 `build_injection()` 整合 `_build_cross_node_mesh_hint()`：當其他節點對當前 active project 推送新 IR 時，於 PreInvocation envelope 附加精簡 `cross_node_mesh_updates` 提醒（無更新或異常時靜默降級，不阻斷主流程）。
+3. **Verification (`tests/test_cross_node_mesh.py`)**:
+   - 新增 Phase 3 Event Bus 自動發射／去重不重複發射、Realm HTTP `/v1/mesh/events` 端到端往返、與 `antigravity_one_hook._build_cross_node_mesh_hint` 單元測試（7/7 PASS）。
+
+---
+
 ## 2026-12-14 — Cross-Node Knowledge Mesh Phase 2: Node Query Contract & `one_query_mesh`
 
 1. **Unified Node Query Contract (`agent_core/cross_node_mesh.py`)**:
