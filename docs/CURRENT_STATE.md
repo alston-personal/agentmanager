@@ -3214,3 +3214,13 @@ Added a unified proactive health, governance, and conversation digest tool to el
 - **Verification**: Unit tested in `tests/test_atlas_daily_digest.py`.
 
 - **Shared OAuth Bridge Multi-Host Support (`agent_core/shared_auth_bridge.py`)**: 擴充 `AUTHORIZED_HOSTS`（預設支援 `agentos.milkcat.org` 與 `studio.milkcat.org`）與 `allowed_hosts` 彈性白名單參數，透傳已驗證之第一方 `Host` / `X-Forwarded-Host` 並維持拒絕任意外部 Host；驗證：`tests/test_agentos_shared_auth_bridge.py`。
+
+
+### 2026-12-16 — Thin Client P0 Resource & OTA Convergence Bounds (`agentos_node/thin_client.py`, `agentos_node/thin_client_transport.py`)
+
+針對 Oracle Thin Client P0 事故（高頻 heartbeat 重跑 `capability_manifest()`、主迴圈空轉風險、Linux `shell.exec` 超時未回收程序組、以及 OTA 漂移無退避洗版）落地資源與收斂有界性防護：
+
+- **POSIX 程序組回收 (`agentos_node/thin_client.py`)**：Linux/POSIX `_exec_shell` 改用 `subprocess.Popen(..., start_new_session=True)`，超時時以 `os.killpg` (`SIGTERM` -> `SIGKILL`) 終止整個程序組，避免背景孫程序殘留成孤兒程序。
+- **Manifest TTL 快取 (`agentos_node/thin_client.py`)**：`ThinClient.capability_manifest()` 加入 60s TTL 快取（支援 `force_refresh=True`），避免每次 heartbeat 同步重掃全機工具與 surface。
+- **主迴圈節流與 OTA 退避告警 (`agentos_node/thin_client_transport.py`)**：`_heartbeat_forever` 強制最小 5s 間隔、`run_forever()` 無任務且提早返回時強制最小間隔防空轉；`_check_and_trigger_ota()` 加入指數退避（30s -> 600s）與持續停滯超過 600s 之 `OTA convergence stalled alert` 單次告警。
+- **驗證**：`tests/test_thin_client_p0_bounds.py` 與 `tests/test_realm_task_dispatch_api.py`。

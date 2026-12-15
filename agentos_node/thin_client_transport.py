@@ -137,9 +137,18 @@ def node_runtime_endpoint(config: ClientConfig, action: str) -> str:
 
 
 class ThinClientTransport:
+    _OTA_INITIAL_BACKOFF_SECONDS = 30.0
+    _OTA_MAX_BACKOFF_SECONDS = 600.0
+    _OTA_STALL_ALERT_SECONDS = 600.0
+
     def __init__(self, client: ThinClient, config: ClientConfig | None = None):
         self.client = client
         self.config = config
+        self._ota_drift_key: tuple[str, str] | None = None
+        self._ota_drift_first_seen: float = 0.0
+        self._ota_drift_last_logged: float = 0.0
+        self._ota_drift_backoff_seconds: float = self._OTA_INITIAL_BACKOFF_SECONDS
+        self._ota_drift_alerted: bool = False
 
     @staticmethod
     def _request(
@@ -267,12 +276,48 @@ class ThinClientTransport:
         current_prov = observe_runtime()
         current_commit = str(current_prov.get('source_commit') or '').strip()
         if current_commit and current_commit == target_commit:
+            self._ota_drift_key = None
+            self._ota_drift_first_seen = 0.0
+            self._ota_drift_last_logged = 0.0
+            self._ota_drift_backoff_seconds = self._OTA_INITIAL_BACKOFF_SECONDS
+            self._ota_drift_alerted = False
             return
-        print(
-            f'[agentos-client] OTA drift observed (awaiting controller node.runtime.converge): '
-            f'current={current_commit or "unknown"} target={target_commit}',
-            flush=True,
-        )
+        now = time.monotonic()
+        drift_key = (current_commit or 'unknown', target_commit)
+        if drift_key != self._ota_drift_key:
+            self._ota_drift_key = drift_key
+            self._ota_drift_first_seen = now
+            self._ota_drift_last_logged = now
+            self._ota_drift_backoff_seconds = self._OTA_INITIAL_BACKOFF_SECONDS
+            self._ota_drift_alerted = False
+            print(
+                f'[agentos-client] OTA drift observed (awaiting controller node.runtime.converge): '
+                f'current={drift_key[0]} target={target_commit}',
+                flush=True,
+            )
+            return
+        stalled_seconds = now - self._ota_drift_first_seen
+        if not self._ota_drift_alerted and stalled_seconds >= self._OTA_STALL_ALERT_SECONDS:
+            self._ota_drift_alerted = True
+            self._ota_drift_last_logged = now
+            print(
+                f'[agentos-client] OTA convergence stalled alert (stalled_seconds={int(stalled_seconds)}): '
+                f'current={drift_key[0]} target={target_commit}',
+                flush=True,
+            )
+            return
+        if (now - self._ota_drift_last_logged) >= self._ota_drift_backoff_seconds:
+            self._ota_drift_last_logged = now
+            self._ota_drift_backoff_seconds = min(
+                self._OTA_MAX_BACKOFF_SECONDS,
+                self._ota_drift_backoff_seconds * 2.0,
+            )
+            print(
+                f'[agentos-client] OTA drift observed (awaiting controller node.runtime.converge; '
+                f'next_log_backoff={int(self._ota_drift_backoff_seconds)}s): '
+                f'current={drift_key[0]} target={target_commit}',
+                flush=True,
+            )
 
     def _record_local_heartbeat(self, heartbeat: dict[str, Any]) -> None:
         root = os.environ.get('AGENTOS_CLIENT_HOME')
@@ -464,12 +509,13 @@ class ThinClientTransport:
             time.sleep(interval)
 
     def _heartbeat_forever(self, delay: float) -> None:
+        heartbeat_delay = max(5.0, float(delay))
         while True:
             try:
                 self.heartbeat()
             except Exception as exc:
                 print(f'[agentos-client] heartbeat error: {exc}', flush=True)
-            time.sleep(delay)
+            time.sleep(heartbeat_delay)
 
     def _execute_task_bounded(self, task: dict[str, Any]) -> dict[str, Any]:
         """Execute one task behind a daemon-thread deadline supervisor.
@@ -562,15 +608,21 @@ class ThinClientTransport:
         liveness_thread.start()
         heartbeat_thread.start()
         while True:
+            loop_started = time.monotonic()
             try:
                 flushed = self._flush_spooled_receipts()
                 if flushed:
                     print(f'[agentos-client] flushed_receipts={flushed}', flush=True)
                 receipts: list[dict[str, Any]] = []
-                for task in self.pull_tasks():
+                tasks = self.pull_tasks()
+                for task in tasks:
                     receipt = self._execute_task_bounded(task)
                     self._persist_and_submit_receipt(receipt)
                     receipts.append(receipt)
+                if not tasks:
+                    elapsed = time.monotonic() - loop_started
+                    if elapsed < delay:
+                        time.sleep(max(0.2, delay - elapsed))
             except Exception as exc:
                 print(f'[agentos-client] transport error: {exc}', flush=True)
                 time.sleep(delay)
