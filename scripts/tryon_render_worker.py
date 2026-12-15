@@ -375,18 +375,35 @@ def nano_banana_try_on_batch(
         parts: list[dict[str, Any]] = []
         item_lines: list[str] = []
         garment_parts: list[dict[str, Any]] = []
+        layer_isolation_rules = {
+            "upper_inner": "Extract ONLY the inner upper-body top (exact color, sleeve length, neckline, fabric); strictly IGNORE any pants, skirts, shoes, hats, or accessories in this reference image.",
+            "upper_main": "Extract ONLY the main upper-body top/shirt (exact color, sleeve length—such as long sleeves vs short sleeves—neckline, ribbed/fabric texture); strictly IGNORE any pants, skirts, shoes, hats, or accessories in this reference image. Completely replace the base top from Image 1.",
+            "upper_outer": "Extract ONLY the outer jacket/coat/cardigan; strictly IGNORE any inner tops, pants, skirts, or shoes in this reference image.",
+            "lower_main": "Extract ONLY the lower-body trousers/pants/skirt (exact waist/tie detail, silhouette, color, length); strictly IGNORE the top/T-shirt, shoes, or bags worn by the model in this reference image.",
+            "onepiece": "Extract ONLY the one-piece dress/jumpsuit; strictly IGNORE shoes, bags, or accessories in this reference image.",
+            "shoes": "Extract ONLY the footwear/shoes and put them on BOTH feet of the person in Image 1; strictly IGNORE any clothing in this reference image.",
+            "bag": "Extract ONLY the bag/handbag; strictly IGNORE any clothing in this reference image.",
+        }
         for idx, (layer, garment_url, description) in enumerate(items, start=2):
             g_mime, g_b64, g_temps = _load_image_b64(garment_url, ".jpg")
             temp_inputs.extend(g_temps)
-            item_lines.append(f"- Image {idx}: {layer} ({description})")
+            rule = layer_isolation_rules.get(
+                layer,
+                f"Extract ONLY the {layer} item; ignore all other garments worn by the model in this reference image.",
+            )
+            item_lines.append(f"- Image {idx} [{layer}] ({description}): {rule}")
             garment_parts.append({"inlineData": {"mimeType": g_mime, "data": g_b64}})
 
         prompt = (
             "Perform a precise multi-item virtual try-on. "
             "Keep the exact person from Image 1—preserving face identity, hair, "
             "body proportions, pose, lighting, and clean studio background—and naturally "
-            "dress or equip them with ALL of the following items simultaneously with realistic "
-            "fabric draping and fit, full body head-to-toe visible:\n"
+            "dress or equip them with ALL of the following target items simultaneously with realistic "
+            "fabric draping and fit, full body head-to-toe visible.\n"
+            "CRITICAL RULE: Each reference image may show a full-body model wearing multiple garments. "
+            "For EVERY reference image below, you MUST extract ONLY its designated layer and STRICTLY IGNORE "
+            "all other garments worn by the reference model (for example, NEVER copy the T-shirt/top from a lower_main pants photo, "
+            "and NEVER copy the pants from an upper_main top photo). Every listed layer MUST be visibly applied:\n"
             + "\n".join(item_lines)
         )
         parts.append({"text": prompt})
