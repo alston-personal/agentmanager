@@ -61,7 +61,7 @@ jobs:
             echo 'meshy_api_key=MISSING; external benchmark not executed'
           fi
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.key.outputs.available == 'true'
         with:
           node-version: '22'
