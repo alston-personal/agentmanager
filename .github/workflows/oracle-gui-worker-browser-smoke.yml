@@ -12,7 +12,7 @@ jobs:
     runs-on: [self-hosted, Linux, ARM64, oracle]
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Drive persistent Chromium through governed ubuntu bootstrap
         shell: bash
         run: |

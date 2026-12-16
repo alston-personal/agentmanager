@@ -20,7 +20,7 @@ jobs:
       ONE_BASE: https://studio.milkcat.org/dashboard/api/agentos
       CONTROLLER_TOKEN: ${{ secrets.AGENTOS_CONTROLLER_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Verify controller routes are not gateway-blocked
         shell: bash

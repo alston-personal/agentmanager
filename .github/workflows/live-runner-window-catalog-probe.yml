@@ -18,7 +18,7 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: grep -Fq 'live_runner_window_catalog_probe=PASS' .github/workflows/live-runner-window-catalog-probe.yml
 
   probe:

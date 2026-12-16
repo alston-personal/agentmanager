@@ -22,7 +22,7 @@ jobs:
     outputs:
       payload_json: ${{ steps.payload.outputs.payload_json }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: payload
         name: Validate bounded OTA inspect request
         shell: bash

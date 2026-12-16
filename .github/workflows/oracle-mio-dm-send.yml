@@ -14,7 +14,7 @@ jobs:
       PYTHONPATH: ${{ github.workspace }}
       AGENT_DATA_ROOT: /home/ubuntu/agent-data
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Validate send command
         shell: bash
         run: |

@@ -27,7 +27,7 @@ jobs:
     env:
       MESHY_API_KEY: ${{ secrets.MESHY_API_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Validate Meshy benchmark adapter and round-trip tools
         shell: bash
