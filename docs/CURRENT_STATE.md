@@ -3214,3 +3214,4 @@ Added a unified proactive health, governance, and conversation digest tool to el
 - **Verification**: Unit tested in `tests/test_atlas_daily_digest.py`.
 
 - **Shared OAuth Bridge Multi-Host Support (`agent_core/shared_auth_bridge.py`)**: 擴充 `AUTHORIZED_HOSTS`（預設支援 `agentos.milkcat.org` 與 `studio.milkcat.org`）與 `allowed_hosts` 彈性白名單參數，透傳已驗證之第一方 `Host` / `X-Forwarded-Host` 並維持拒絕任意外部 Host；驗證：`tests/test_agentos_shared_auth_bridge.py`。
+- **ChatGPT Web Bridge Playwright Lifecycle Guard (`agentos_node/chatgpt_web_bridge.py`)**: 將 `serve()` 之 `snapshot_sessions()` 輪詢間隔與請求輪詢（`0.5s`）解耦為 `30s`，並於 `_with_browser()` 連線失敗時保證呼叫 `p.stop()`，避免 `/tmp/playwright-artifacts-*` 高頻洩漏。
