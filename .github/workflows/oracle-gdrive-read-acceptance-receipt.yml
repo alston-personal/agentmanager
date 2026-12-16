@@ -61,7 +61,7 @@ jobs:
           retention-days: 7
       - name: Publish terminal run and receipt locator to canonical #1682
         if: always()
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const observed = '${{ steps.oracle_read.outcome }}';
