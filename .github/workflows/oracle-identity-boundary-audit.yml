@@ -42,7 +42,7 @@ jobs:
           cat artifacts/oracle-identity-boundaries.md
       - name: Contract tests
         run: python3 -m unittest tests.test_oracle_identity_boundaries
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: oracle-identity-boundary-audit-${{ github.run_id }}

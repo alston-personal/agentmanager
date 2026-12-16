@@ -45,7 +45,7 @@ jobs:
           assert p['gate']['unknown_when_evidence_removed'] is True
           print('model2ir_real_family_stability=PASS')
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: model2ir-real-family-stability-v05
           path: /tmp/model2ir-v05/

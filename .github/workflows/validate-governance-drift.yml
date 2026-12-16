@@ -33,7 +33,7 @@ jobs:
       - name: Validate current policy contract
         run: python scripts/drift_guard.py --json --attestation-out .agentos/policy-attestation.json
       - name: Upload policy attestation
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: agentos-policy-attestation
           path: .agentos/policy-attestation.json

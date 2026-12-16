@@ -53,7 +53,7 @@ jobs:
           print('model2ir_lossless_gate=PASS')
           PY
       - name: Upload reversible evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: model2ir-reversible-contract
           path: /tmp/model2ir-v02/

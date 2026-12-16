@@ -140,7 +140,7 @@ jobs:
           PY
       - name: Upload non-secret static inventory artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: legacy-workflow-publisher-inventory
           path: |
