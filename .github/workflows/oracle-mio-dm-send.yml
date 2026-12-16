@@ -36,7 +36,7 @@ jobs:
           PY
       - name: Download validated decision artifact
         if: ${{ env.MIO_DM_SKIP != '1' }}
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: mio-dm-decision
           path: /tmp/mio-dm-decision
