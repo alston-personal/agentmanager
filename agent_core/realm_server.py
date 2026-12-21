@@ -1101,6 +1101,28 @@ class RealmRequestHandler(BaseHTTPRequestHandler):
                 else:
                     self._send(200, {'ok': True, 'receipt': receipt})
                 return
+            if parsed.path == '/v1/mesh/contract':
+                from agent_core.cross_node_mesh import node_query_contract_spec
+
+                self._send(200, {'ok': True, 'contract': node_query_contract_spec()})
+                return
+            if parsed.path == '/v1/mesh/events':
+                query = parse_qs(parsed.query)
+                self._authenticate_mesh_reader(query)
+                project = (query.get('project') or [''])[0].strip() or None
+                exclude_node_id = (query.get('exclude_node_id') or [''])[0].strip() or None
+                since = (query.get('since') or [''])[0].strip() or None
+                event_type = (query.get('event_type') or [''])[0].strip() or None
+                limit_raw = (query.get('limit') or ['20'])[0].strip() or '20'
+                result = self._mesh_store().list_events(
+                    project=project,
+                    exclude_node_id=exclude_node_id,
+                    since=since,
+                    event_type=event_type,
+                    limit=int(limit_raw),
+                )
+                self._send(200, {'ok': True, **result})
+                return
             if parsed.path == '/v1/mesh/catalog':
                 query = parse_qs(parsed.query)
                 self._authenticate_mesh_reader(query)
@@ -1379,6 +1401,51 @@ class RealmRequestHandler(BaseHTTPRequestHandler):
                 else:
                     receipt = store.ingest_l3_catalog(body, authenticated_node_id=node_id)
                 self._send(200, {'ok': True, 'receipt': receipt})
+                return
+            if parsed.path == '/v1/mesh/events':
+                body = self._json_body()
+                token = self._bearer()
+                node_id = str(body.get('node_id') or body.get('auth_node_id') or '').strip()
+                if not node_id:
+                    raise ValueError('node_id is required')
+                self.fabric.authenticate(node_id, token)
+                event = self._mesh_store().emit_event(
+                    event_type=str(body.get('event_type') or 'mesh.ir.updated'),
+                    node_id=node_id,
+                    project=str(body.get('project') or '').strip() or None,
+                    ir_id=str(body.get('ir_id') or '').strip() or None,
+                    summary=str(body.get('summary') or ''),
+                    version=body.get('version'),
+                    source_event_id=str(body.get('source_event_id') or '').strip() or None,
+                )
+                self._send(200, {'ok': True, 'event': event})
+                return
+            if parsed.path == '/v1/mesh/query':
+                body = self._json_body()
+                caller_node_id = str(body.get('caller_node_id') or body.get('auth_node_id') or '').strip()
+                if caller_node_id:
+                    self.fabric.authenticate(caller_node_id, self._bearer())
+                else:
+                    self._authorize_controller()
+                online_nodes = {
+                    str(n.get('node_id'))
+                    for n in (self.controller.nodes().get('nodes') or [])
+                    if n.get('status') == 'online' and n.get('node_id')
+                }
+                result = self._mesh_store().query_mesh(
+                    query=str(body.get('query') or ''),
+                    project=str(body.get('project') or '').strip() or None,
+                    node_id=str(body.get('node_id') or '').strip() or None,
+                    mode=str(body.get('mode') or 'search').strip(),
+                    ir_id=str(body.get('ir_id') or '').strip() or None,
+                    conv_id=str(body.get('conv_id') or '').strip() or None,
+                    start_line=body.get('start_line'),
+                    end_line=body.get('end_line'),
+                    time_range=str(body.get('time_range') or '').strip() or None,
+                    top_k=int(body.get('top_k') or 10),
+                    online_nodes=online_nodes,
+                )
+                self._send(200, {'ok': True, 'result': result})
                 return
             if parsed.path in ('/v1/tasks', '/v1/delegation/request'):
                 body = self._json_body()

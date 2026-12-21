@@ -193,7 +193,7 @@ class CanonicalIrHandoffTests(unittest.TestCase):
             )
 
     def test_rejects_non_core_project(self):
-        with self.assertRaisesRegex(ValueError, "restricted to agentos-core"):
+        with self.assertRaisesRegex(KeyError, "project identity unresolved"):
             advance_canonical_ir(request(project_id="other"))
 
     @patch("agent_core.canonical_ir_handoff.publish_project_continuation")

@@ -3,6 +3,9 @@ import os
 import stat
 import tempfile
 import unittest
+from unittest.mock import patch
+from io import StringIO
+from contextlib import redirect_stdout
 from pathlib import Path
 
 from agent_core import env_store
@@ -59,6 +62,18 @@ class TestEnvStore(unittest.TestCase):
             env_store.set_env("123BAD", "val", env_file=self.env_file)
         with self.assertRaises(ValueError):
             env_store.set_env("GOOD_KEY", "line1\nline2", env_file=self.env_file)
+
+    def test_cli_hidden_prompt_updates_through_env_store(self):
+        from scripts import agentos_env
+
+        args = ["agentos_env.py", "--env-file", str(self.env_file), "set", "TEST_ALPHA", "--prompt"]
+        output = StringIO()
+        with patch("sys.argv", args), patch("sys.stdin.isatty", return_value=True), \
+                patch("getpass.getpass", return_value="sample-hidden-value"), redirect_stdout(output):
+            self.assertEqual(agentos_env.main(), 0)
+        self.assertEqual(env_store.get_env("TEST_ALPHA", env_file=self.env_file,
+                                           prefer_process_env=False), "sample-hidden-value")
+        self.assertNotIn("sample-hidden-value", output.getvalue())
 
 
 if __name__ == "__main__":

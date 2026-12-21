@@ -54,6 +54,27 @@ def find_approved_draft_for_publish(drafts_dir: Path) -> Path | None:
     return None
 
 
+def find_pending_image_draft(drafts_dir: Path) -> Path | None:
+    """Finds the newest draft stuck in pending_image_generation with missing image_path."""
+    if not drafts_dir.is_dir():
+        return None
+    for p in sorted(drafts_dir.glob("mio-post-*.json"), key=lambda x: x.stat().st_mtime, reverse=True):
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if data.get("status") != "pending_image_generation":
+            continue
+        req = data.get("image_generation_request")
+        if not isinstance(req, dict) or not req.get("generation_prompt"):
+            continue
+        img_raw = str(data.get("image_path") or "").strip()
+        img = Path(img_raw) if img_raw else None
+        if img is None or not img.is_file() or img.stat().st_size < MIN_REAL_IMAGE_BYTES:
+            return p
+    return None
+
+
 def publish_approved_draft(draft_json_path: Path, publish_script: Path = PUBLISH_SCRIPT) -> dict[str, Any]:
     """Publishes a human-approved paired .txt + .json draft via the governed Threads publisher."""
     data = json.loads(draft_json_path.read_text(encoding="utf-8"))
@@ -182,11 +203,36 @@ def main() -> int:
 
     now_utc = datetime.now(timezone.utc)
     approved_draft = find_approved_draft_for_publish(args.drafts_dir) if args.publish_approved else None
+    pending_image_draft = (
+        find_pending_image_draft(args.drafts_dir)
+        if (args.generate_image and approved_draft is None)
+        else None
+    )
+    now_local_hour = now_utc.astimezone(LOCAL_TZ).hour
+
+    if pending_image_draft is not None and AWAKE_START_HOUR <= now_local_hour <= AWAKE_END_HOUR:
+        result: dict[str, Any] = {
+            "ok": True,
+            "dry_run": args.dry_run,
+            "decision": {
+                "should_trigger": True,
+                "reason": "fulfill_pending_image_draft",
+                "local_hour": now_local_hour,
+                "draft_json": str(pending_image_draft),
+            },
+        }
+        if not args.dry_run:
+            from scripts.mio_gemini_web_image_gen import fulfill_draft_json
+
+            result["image_gen"] = fulfill_draft_json(pending_image_draft, timeout_seconds=90)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+
     # When a human-approved draft is waiting, skip the 18h draft-creation cooldown so Mio can choose when to publish it today
     last_draft = None if approved_draft is not None else _latest_draft_mtime(args.drafts_dir)
     decision = evaluate_rhythm_trigger(life_state=life_state, now_utc=now_utc, last_draft_utc=last_draft)
 
-    result: dict[str, Any] = {"ok": True, "dry_run": args.dry_run, "decision": decision}
+    result = {"ok": True, "dry_run": args.dry_run, "decision": decision}
     if decision["should_trigger"] and not args.dry_run:
         if approved_draft is not None:
             result["publish"] = publish_approved_draft(approved_draft)
@@ -198,7 +244,11 @@ def main() -> int:
             if args.generate_image and draft.get("ok") and draft.get("json_path"):
                 from scripts.mio_gemini_web_image_gen import fulfill_draft_json
 
-                result["image_gen"] = fulfill_draft_json(Path(draft["json_path"]), timeout_seconds=90)
+                img_res = fulfill_draft_json(Path(draft["json_path"]), timeout_seconds=90)
+                result["image_gen"] = img_res
+                if img_res.get("ok"):
+                    draft["status"] = "ready_for_review"
+                    draft["image_path"] = img_res.get("image_path")
 
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0

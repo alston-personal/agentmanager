@@ -1,0 +1,58 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-ATLAS-AUTONOMOUS-PDCA",
+  "goal": "Atlas 無需人工喚醒即可巡檢、選取一筆有授權的低風險任務，追蹤接手與驗收，完成 ONE 回寫後進入下一輪。",
+  "risk_tier": "high",
+  "phase": "design",
+  "status": "proposed",
+  "ready_for_implementation": false,
+  "review_status": "pending",
+  "reviewers": ["sector.claw：獨立技術審查與 ONE 可驗證回執，尚未取得"],
+  "scope_inventory": [
+    "既有 Sentinel 與摘要負責觀測和通知。Atlas worker 依檔案順序擷取待辦，Watchdog 分類後等待已授權受理。",
+    "副作用入口包含事件路由的自動修復、收件匣及通知，派工提交、租約和執行結果，以及 ONE 帶世代核對的寫入。",
+    "第一版限隔離專案、預先允許的唯讀檢查、同時一筆任務，正式通知沿用既有渠道並預設關閉。"
+  ],
+  "existing_capabilities": [
+    "延伸現有 Atlas PDCA 與 Completion Watchdog，不新增排程器或平行任務帳本。",
+    "沿用 Role Dispatch、Control Plane 任務 ID、去重鍵及租約世代，沿用既有 ONE 發布介面與回執。"
+  ],
+  "authority_map": [
+    "Atlas 只能在受理授權與角色能力交集下派工，接手及結果須來自持有當次租約的執行者。",
+    "控制平面擁有執行狀態，Atlas 延續既有完成追蹤，ONE 擁有續作世代。回寫須另有專案範圍權限，且不可搶占使用者的活動專案。",
+    "正式部署、受保護分支與根本權限變更保留明確人類授權。"
+  ],
+  "failure_modes": [
+    "送件或待交接回執誤判為接手，租約逾期後舊執行者覆蓋成果。",
+    "重複事件、並行巡檢或送件後崩潰導致重派。",
+    "結果已驗收但 ONE 寫入失敗、回應遺失或世代衝突，造成重派、重複發佈或覆蓋新意圖。",
+    "監測資料過期、受理權限不足、普通工作擠占需即時介入的事件。"
+  ],
+  "implementation_plan": [
+    "巡檢先辨別即時事件與資料新鮮度，再追蹤既有交辦，最後才依授權、依賴與容量選取新任務。預覽模式只輸出決策。",
+    "以穩定工作項目識別及操作種類產生去重鍵，連接既有受理紀錄與控制平面任務 ID。只有當次有效租約的執行者確認才視為接手。到期先查明結果再決定是否改派。",
+    "驗收結果先持久化到既有完成追蹤，ONE 失敗保留待回寫並限制重試頻率。結果不明則先讀回權威狀態，世代變動重新核對，不重跑已驗收工作。",
+    "收到並核對 ONE 回執才結案。待回寫與執行容量分開計算，下一輪優先處理逾期和應升級事項。"
+  ],
+  "verification_plan": [
+    "隔離測試涵蓋未授權拒絕、預覽零副作用、事件重送與兩輪並行只提交一筆、送件未接手、租約逾期及拒絕舊回執。",
+    "注入派工後崩潰、驗收後回寫失敗、回應遺失與 ONE 世代衝突。驗證既有結果可恢復、派工次數為一、較新意圖不被覆寫。",
+    "經授權的執行節點測試須可串查同一筆任務的巡檢、接手、驗收、ONE 回執及下一輪，保留 agentos.execution-receipt/v1。"
+  ],
+  "rollback_plan": [
+    "關閉 Atlas 自動提交與回寫，維持原有巡檢、摘要及人工受理。",
+    "保留所有租約、證據與待回寫紀錄供稽核。對帳已提交任務後再恢復，不重設 ONE 指標。"
+  ],
+  "unknowns": [
+    "須確認執行者可用的身分綁定接手訊號、租約逾期恢復入口及追蹤紀錄的正式寫入者。",
+    "須證明 Atlas 可作專案限定的 ONE 回寫，且不改變使用者活動選擇。若介面不支援，第一版停在待回寫，不擴張權限。",
+    "須確認排程實際呼叫者、核准的第一個唯讀能力與部署版本。"
+  ],
+  "evidence_refs": [
+    "agent_core/base_pdca.py:911",
+    "scripts/completion_watchdog_tick.py:38",
+    "agent_core/proactive_event_router.py:177",
+    "agent_core/role_dispatch.py:320",
+    "agent_core/control_plane.py:163"
+  ]
+}

@@ -75,7 +75,7 @@ class ProjectContinuationIndexTests(unittest.TestCase):
         from agentos_node.action_relay import ACTIONS
         params = json.loads(json.dumps(self.params))
         params["project_id"] = "untrusted-project"
-        with self.assertRaisesRegex(ValueError, "restricted to agentos-core"):
+        with self.assertRaisesRegex(KeyError, "project identity unresolved"):
             ACTIONS["agentos.project.publish_continuation"](params)
 
     def test_relay_forwards_bounded_cas_fence(self):
@@ -152,8 +152,8 @@ class ProjectContinuationIndexTests(unittest.TestCase):
 
     def test_rejects_noncanonical_project(self):
         params = dict(self.params)
-        params["project_id"] = "other"
-        with self.assertRaisesRegex(ValueError, "restricted to agentos-core"):
+        params["project_id"] = "../bad-project"
+        with self.assertRaisesRegex(ValueError, "invalid project_id"):
             validate_publish_params(params)
 
     def test_rejects_mismatched_index_generation(self):

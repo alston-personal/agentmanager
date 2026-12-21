@@ -1,0 +1,34 @@
+schema: agentos.persona-agent/v1
+agent_id: persona.hen
+character_id: agentos-market-learner-001
+display_name: Hen / 阿衡
+status: active
+kind: persona_agent
+
+persona_lineage:
+  cohort: mio-hen-oursong
+  parent_agent_id: persona.mio
+  relation: split_from_mio
+
+core:
+  identity_source: agent-data/personas/market-learner/persona.json
+  current_ir_source: agent-data/personas/market-learner/character_ir.json
+  event_ledger_source: agent-data/personas/market-learner/events/events.jsonl
+  pdca_config_source: agent-data/personas/market-learner/pdca/config.json
+  pdca_state_source: agent-data/personas/market-learner/pdca/state.json
+
+capability_inheritance:
+  from: persona.mio
+  allow:
+    - social.threads.observe
+  reuse_threads_reply_provider: true
+
+invariants:
+  - no_parent_event_or_relationship_import
+  - fictional_background_is_not_experience_evidence
+  - use_own_account_and_state
+
+persona_profile:
+  account:
+    platform: threads
+    username: hen199411

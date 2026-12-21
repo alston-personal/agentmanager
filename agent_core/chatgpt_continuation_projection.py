@@ -24,6 +24,12 @@ class ProjectionError(RuntimeError):
     pass
 
 
+class UnsupportedProjectSkip(Exception):
+    def __init__(self, selector: dict[str, str]) -> None:
+        super().__init__(f"unsupported_project:{selector['project_id']}")
+        self.selector = selector
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
@@ -86,7 +92,7 @@ def _validate_active(payload: Any) -> tuple[dict[str, str], dict[str, Any]]:
         "ir_id": _validate_id("ir_id", selector_raw.get("ir_id")),
     }
     if selector["project_id"] != "agentos-core":
-        raise ProjectionError("unsupported_project")
+        raise UnsupportedProjectSkip(selector)
 
     project = resolution.get("project")
     continuation = resolution.get("continuation")
@@ -172,7 +178,17 @@ def _same_generation(existing: dict[str, Any] | None, projection: dict[str, Any]
 
 
 def publish_once(*, one_url: str, controller_token: str, github_token: str) -> dict[str, Any]:
-    projection = _active_projection(one_url, controller_token)
+    try:
+        projection = _active_projection(one_url, controller_token)
+    except UnsupportedProjectSkip as exc:
+        return {
+            "ok": True,
+            "skipped": True,
+            "reason": "unsupported_project",
+            "updated": False,
+            "selector": dict(exc.selector),
+            "target": f"{TARGET_REPOSITORY}:{TARGET_PATH}",
+        }
     existing_sha, existing = _existing_projection(github_token)
     selector = dict(projection["selector"])
     if _same_generation(existing, projection):
@@ -217,6 +233,13 @@ def main() -> int:
         print(f"chatgpt_continuation_projection=ERROR {exc}")
         return 1
     selector = result["selector"]
+    if result.get("skipped"):
+        print(f"chatgpt_continuation_projection=SKIP {result.get('reason', 'unsupported_project')}")
+        print("updated=NO")
+        print(f"project_id={selector['project_id']}")
+        print(f"index_id={selector['index_id']}")
+        print(f"ir_id={selector['ir_id']}")
+        return 0
     print("chatgpt_continuation_projection=PASS")
     print(f"updated={'YES' if result['updated'] else 'NO'}")
     print(f"project_id={selector['project_id']}")

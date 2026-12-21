@@ -166,14 +166,14 @@ class MattersBot:
         time.sleep(wait_time)
         
         # Step 3: Fetch the latest article ID from viewer
-        query = "{ viewer { articles(input: { first: 1 }) { edges { node { id title slug } } } } }"
+        query = "{ viewer { articles(input: { first: 1 }) { edges { node { id title slug shortHash } } } } }"
         data = self._execute(query, {})
         
         try:
             latest_article = data["viewer"]["articles"]["edges"][0]["node"]
             article_id = latest_article["id"]
-            slug = latest_article["slug"]
-            article_url = f"https://matters.town/a/{slug}"
+            short_hash = latest_article["shortHash"]
+            article_url = f"https://matters.town/a/{short_hash}"
             print(f"✅ Found Actual Article: {article_url} (ID: {article_id})")
             return article_id, article_url
         except (IndexError, KeyError):

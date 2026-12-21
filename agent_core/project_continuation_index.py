@@ -94,14 +94,19 @@ def _current_generation(execution_path: Path, continuation_path: Path) -> tuple[
     return head_index, ir_id
 
 
+import re
+
+_PROJECT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+
+
 def validate_publish_params(params: dict[str, Any]) -> tuple[str, dict[str, Any], dict[str, Any]]:
     if not isinstance(params, dict):
         raise ValueError("params must be an object")
     if set(params) != {"project_id", "execution_head", "continuation"}:
         raise ValueError("params must contain exactly project_id, execution_head, continuation")
     project_id = str(params.get("project_id") or "").strip()
-    if project_id != INITIAL_PROJECT_ID:
-        raise ValueError("initial publisher is restricted to agentos-core")
+    if not project_id or not _PROJECT_ID_RE.match(project_id):
+        raise ValueError(f"invalid project_id: {project_id!r}")
     execution_head = params.get("execution_head")
     continuation = params.get("continuation")
     if not isinstance(execution_head, dict) or not isinstance(continuation, dict):

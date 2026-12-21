@@ -1,0 +1,57 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-CHATGPT-ONE-CONTINUATION-PARITY",
+  "goal": "讓 ChatGPT 專案解析、狀態查詢及續接使用同一個經驗證且有權讀取的 ONE 世代",
+  "risk_tier": "high",
+  "phase": "preflight",
+  "status": "proposed",
+  "ready_for_implementation": false,
+  "review_status": "pending",
+  "reviewers": [],
+  "scope_inventory": [
+    "Distributed Gateway 的 resolve-active、project state、attach 與 ir/advance",
+    "Oracle 上獨立部署的 ChatGPT MCP Adapter 與 bootstrap 輸出",
+    "既有分散式任務讀取者、明確專案提示與 account-scoped Principal"
+  ],
+  "existing_capabilities": [
+    "沿用 resolve_active_continuation 的 Selector 與世代驗證",
+    "沿用 Principal 的 project.read、專案範圍和獨立的 ir.advance 權限",
+    "沿用 observed-generation fence 與既有發布回執"
+  ],
+  "authority_map": [
+    "ONE 擁有正式續接世代，Distributed Task Ledger 保留任務歷史",
+    "讀取授權需在回傳候選與內容前檢查，寫入另需 ir.advance",
+    "獨立審查、受保護分支合併及 Oracle 部署分別受既有權限約束"
+  ],
+  "failure_modes": [
+    "無提示解析只查任務紀錄而選錯專案",
+    "本機檔案投影未驗證世代，或將舊 IR、動作及摘要與新 IR 混用",
+    "候選資訊洩漏超出 Principal 範圍的專案，或舊世代被靜默用於續接",
+    "Adapter 可列出寫入工具，但唯讀 Principal 無法執行"
+  ],
+  "implementation_plan": [
+    "先確認 Adapter 與 Gateway 的來源及發布責任，保留既有未提交變更",
+    "由已授權的 Gateway 統一產出續接投影，讓解析、狀態及 attach 消費同一契約",
+    "將 Ledger 歷史與可執行續接欄位分開，並同步校驗 ID、摘要與下一步",
+    "明確呈現寫入工具權限，以隔離環境驗證正向寫入及回執"
+  ],
+  "verification_plan": [
+    "測試無提示、明確提示、無任務列、超出專案範圍、缺失或過期 Selector、競態與舊客戶端",
+    "以固定資料重現新舊 IR 混用，檢查 resolve、state、attach、resume 的一致性",
+    "驗證唯讀拒寫、過期世代拒寫及隔離環境合法寫入回執",
+    "部署後比對 Oracle 執行版本和 ChatGPT 實際讀取結果"
+  ],
+  "rollback_plan": [
+    "回退 Gateway 與 MCP Adapter 到成對的已驗證版本，保留 ONE 資料及 Selector",
+    "以讀取探測確認回退版本及專案範圍"
+  ],
+  "unknowns": [
+    "獨立 Adapter 工作樹的正式來源、未提交修補的歸屬與部署方式須確認",
+    "缺失 Selector 時是否保留歷史候選供探索，須與既有客戶端契約確認"
+  ],
+  "evidence_refs": [
+    "agent_core/distributed_gateway.py",
+    "agent_core/active_continuation.py",
+    "tests/test_distributed_gateway.py"
+  ]
+}

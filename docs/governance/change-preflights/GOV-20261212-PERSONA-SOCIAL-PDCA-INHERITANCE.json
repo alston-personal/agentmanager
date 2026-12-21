@@ -1,0 +1,60 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-20261212-PERSONA-SOCIAL-PDCA-INHERITANCE",
+  "goal": "讓派生人格沿用澪的社群 PDCA 流程，以自己的規則和帳號發佈及回覆，並以平台讀回確認結果。以阿衡的收盤預測作為首次驗收。",
+  "risk_tier": "high",
+  "phase": "design",
+  "status": "proposed",
+  "review_status": "pending",
+  "review_mode": "claw_one_receipt",
+  "ready_for_implementation": false,
+  "scope_inventory": [
+    "角色清冊目前只解析唯讀能力及候選回覆提供者。清冊輸出尚未成為社群工作流程的執行輸入。",
+    "阿衡既有社群 PDCA 產出待審回執。12/11 第四輪 PASS 表示草稿核對完成，沒有 Threads 發佈回執。",
+    "澪的獨立社群 runner 呼叫共用執行器，但將執行帳號寫死為澪，並讀取澪專用的觀察、媒體與內容資料。回覆判斷依賴澪的 IR 結構及提示詞。",
+    "公開寫入維持共用 Social Runtime 的帳號綁定、一次性精確請求核准與 Threads adapter。現有的後台工作、人工發佈與在途動作須納入去重盤點。"
+  ],
+  "existing_capabilities": [
+    "沿用 Persona 清冊的明示繼承清單、既有 PDCA 生命週期、共用社群動作佇列、Threads 帳號綁定與受治理的執行器。",
+    "沿用既有回覆與圖片動作的唯讀對帳模式。查明文字貼文的逾時與回執缺口，補到共用執行路徑。"
+  ],
+  "authority_map": [
+    "父角色只提供已登錄的流程與能力定義。子角色的明示選用範圍、帳號、代碼授權、精力、政策、IR、待辦及事件帳本各自解析。",
+    "由子角色 PDCA 建立具時效及去重鍵的意圖，由共用執行器驗證角色與帳號綁定，再由既有控制平面針對精確請求核發一次性許可。",
+    "以平台讀回驗證帳號、內容及物件 ID。回覆另外比對直接父留言。正式啟用與受保護分支合併各按既有核准流程。"
+  ],
+  "failure_modes": [
+    "共用入口若沿用澪的帳號、語氣、私密資料或事件路徑，可能串用身分與狀態。",
+    "逾時、服務重啟或兩條排程並行可能重複發送。缺回執須對帳，過期預測不得當新稿補發。",
+    "草稿已排入、提供者可解析、API 已受理與平台已公開是不同狀態。明確記錄每一狀態及其證據。"
+  ],
+  "implementation_plan": [
+    "先確立可由清冊解析的社群流程定義及其必要角色輸入。抽出澪既有流程中共用的意圖選擇、執行與驗收，保留澪的專屬內容規則。",
+    "讓阿衡的同一個社群 PDCA 以領域草稿作為發文輸入，沿用繼承的流程。以收盤預測與有原文 ID 的隔日覆盤為首批發佈範圍，讀者回覆另依阿衡的回覆規則驗收。",
+    "先驗收唯讀演練與可重播測試，再依既有發布治理逐一啟用角色。"
+  ],
+  "verification_plan": [
+    "以澪、阿衡及一個新測試角色驗證角色只宣告差異即可用相同流程。驗證錯帳號、跨角色資料、無核准與未選用能力均停止。",
+    "驗證按原指紋與平台物件對帳，涵蓋過期預測、逾時後實際成功、程序中斷、重跑、原文缺失及人工已發。",
+    "由 Oracle 出具新交易日的發文回執並讀回公開貼文。覆盤與讀者留言各需獨立正確父留言或父貼文回執。"
+  ],
+  "rollback_plan": [
+    "停用子角色的寫入選用與新執行入口，恢復既有待審模式，保留預測與發布對帳紀錄。",
+    "復原前先對帳在途動作，保存平台物件 ID。回滾不得重建待發項目或自動刪除已發內容。"
+  ],
+  "unknowns": [
+    "待以 Oracle 回執確認正式服務的執行版本、阿衡的有效寫入範圍、人工發佈來源與可用回滾版本。",
+    "ONE 的 persona-market-learner 解析未提供可續接 IR，且回傳 mutation_allowed=false。跨專案實作與部署前須釐清該專案的來源及變更權限。"
+  ],
+  "reviewers": ["獨立 Claw 技術審查，檢附與 PR 及提交綁定的 ONE 回執"],
+  "evidence_refs": [
+    "personas/hen/agent.yaml",
+    "personas/mio/agent.yaml",
+    "scripts/persona_agent_registry.py",
+    "scripts/run_persona_social_actions_user.sh",
+    "scripts/persona_social_executor.py",
+    "scripts/persona_reply_intent_generator.py",
+    "agentos_node/social/runtime_http.py",
+    "persona-market-learner@7cb0df8:persona_engine/social_rhythm.py"
+  ]
+}

@@ -1187,6 +1187,7 @@ class ZeusWriterWorker(BasePDCAWorker):
             "天道敕令_阿賴耶識修真錄": self.zeus_root / "天道敕令_阿賴耶識修真錄",
             "AgentOS開發血淚史": self.zeus_root / "AgentOS開發血淚史",
             "AI_奇幻編年史": self.zeus_root / "AI_奇幻編年史",
+            "第一因": self.zeus_root / "第一因",
         }
         self.website_dist = self.zeus_root / "website" / "dist" / "index.html"
 
@@ -1991,6 +1992,87 @@ class MioPersonaWorker(BasePDCAWorker):
         own_findings = do_data.get("findings", [])
         res["findings"] = own_findings + [f"🛡️ [盲審核驗] {f}" for f in res.get("findings", [])]
         return res
+
+
+class MarketLearnerPersonaWorker(BasePDCAWorker):
+    """阿衡 Hen (persona.hen / market-learner): Autonomous Market Learning & Threads Reply Closure."""
+
+    def __init__(self, data_root: Path = AGENT_DATA_DEFAULT, project_root: Path = AGENTMANAGER_DEFAULT) -> None:
+        super().__init__("market-learner", data_root, project_root, is_producer=True)
+
+    def plan(self, cycle: int) -> dict[str, Any]:
+        return {
+            "task": "阿衡 (Hen / market-learner) 收盤預測、社群發布與對答案閉環巡檢",
+            "source": "hen_persona_scheduler",
+        }
+
+    def do(self, plan_data: dict[str, Any], work_id: str) -> dict[str, Any]:
+        findings: list[str] = []
+        artifacts: list[str] = []
+        persona_dir = self.data_root / "personas" / "market-learner"
+
+        session_file = persona_dir / "threads-session.json"
+        if session_file.is_file():
+            try:
+                sess = json.loads(session_file.read_text(encoding="utf-8"))
+                account = sess.get("account", "unknown")
+                verified = bool(sess.get("identity_verified"))
+                writes = bool(sess.get("social_writes_enabled"))
+                findings.append(
+                    f"✅ Threads 工作階段就緒: @{account} (identity_verified={verified}, social_writes_enabled={writes})"
+                )
+                artifacts.append("threads-session.json")
+            except Exception as exc:
+                findings.append(f"⚠️ 讀取 threads-session.json 失敗: {exc}")
+        else:
+            findings.append("⚠️ 尚未發現 threads-session.json")
+
+        predictions_dir = persona_dir / "predictions"
+        results_dir = persona_dir / "results"
+        queue_dir = persona_dir / "social_queue"
+
+        pred_files = sorted(predictions_dir.glob("*.json")) if predictions_dir.is_dir() else []
+        res_files = sorted(results_dir.glob("*.json")) if results_dir.is_dir() else []
+        pending_results = [p.stem for p in pred_files if not (results_dir / p.name).is_file()]
+        findings.append(
+            f"📊 收盤學習紀錄: predictions={len(pred_files)}, results={len(res_files)}, pending_results={pending_results}"
+        )
+
+        published_posts = 0
+        published_replies = 0
+        ready_items: list[str] = []
+        if queue_dir.is_dir():
+            for qpath in sorted(queue_dir.glob("*.json")):
+                try:
+                    qitem = json.loads(qpath.read_text(encoding="utf-8"))
+                except Exception:
+                    continue
+                status = qitem.get("status")
+                if status == "published":
+                    if qitem.get("reply_target"):
+                        published_replies += 1
+                    else:
+                        published_posts += 1
+                elif status == "ready_for_human_review":
+                    ready_items.append(qpath.name)
+            findings.append(
+                f"🧵 Threads 發布閉環: published_posts={published_posts}, published_replies={published_replies}, queued_ready={len(ready_items)}"
+            )
+            if pred_files:
+                artifacts.append(f"predictions/{pred_files[-1].name}")
+
+        return {
+            "action": "market_learner_persona_closure_audit",
+            "findings": findings,
+            "artifacts": artifacts,
+            "status": "completed",
+        }
+
+    def check(self, plan_data: dict[str, Any], do_data: dict[str, Any]) -> dict[str, Any]:
+        res = super().check(plan_data, do_data)
+        own_findings = do_data.get("findings", [])
+        res["findings"] = own_findings + [f"🛡️ [盲審核驗] {f}" for f in res.get("findings", [])]
+        return res
 # ==============================================================================
 # Worker Factory
 # ==============================================================================
@@ -2152,6 +2234,12 @@ WORKER_REGISTRY: Dict[str, Callable[[], BasePDCAWorker]] = {
     "system.academic_researcher": ThalesAcademicWorker,
     "persona-mio": MioPersonaWorker,
     "mio": MioPersonaWorker,
+    "market-learner": MarketLearnerPersonaWorker,
+    "sector.market-learner": MarketLearnerPersonaWorker,
+    "sector-market-learner": MarketLearnerPersonaWorker,
+    "persona-hen": MarketLearnerPersonaWorker,
+    "persona.hen": MarketLearnerPersonaWorker,
+    "hen": MarketLearnerPersonaWorker,
 }
 
 

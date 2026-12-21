@@ -6,12 +6,14 @@
   python3 scripts/agentos_env.py get GEMINI_API_KEY
   python3 scripts/agentos_env.py get-many GEMINI_API_KEY GEMINI_API_KEY_1 --json
   python3 scripts/agentos_env.py set MY_KEY my_value
+  python3 scripts/agentos_env.py set MY_KEY --prompt
   python3 scripts/agentos_env.py delete MY_KEY
 """
 
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import sys
 from pathlib import Path
@@ -43,7 +45,8 @@ def main() -> int:
 
     p_set = sub.add_parser("set", help="原子寫入環境變數")
     p_set.add_argument("key")
-    p_set.add_argument("value")
+    p_set.add_argument("value", nargs="?")
+    p_set.add_argument("--prompt", action="store_true", help="互動輸入密鑰，不回顯、不放入命令列參數")
 
     p_del = sub.add_parser("delete", help="原子移除環境變數")
     p_del.add_argument("key")
@@ -69,7 +72,19 @@ def main() -> int:
         return 0
 
     if args.command == "set":
-        target = set_env(args.key, args.value, env_file=args.env_file)
+        if args.prompt:
+            if args.value is not None:
+                p_set.error("--prompt 不可與明文值同時使用")
+            if not sys.stdin.isatty():
+                p_set.error("--prompt 需要互動式終端機")
+            value = getpass.getpass(f"輸入 {args.key} 的新值：")
+            if not value:
+                p_set.error("密鑰不可為空")
+        elif args.value is not None:
+            value = args.value
+        else:
+            p_set.error("請提供值或使用 --prompt 互動輸入")
+        target = set_env(args.key, value, env_file=args.env_file)
         print(f"OK: updated {args.key} in {target}")
         return 0
 

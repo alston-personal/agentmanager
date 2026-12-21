@@ -134,3 +134,28 @@ def test_same_generation_is_noop_even_when_published_at_changes(monkeypatch):
         github_token="github-secret",
     )
     assert result["updated"] is False
+
+
+def test_non_agentos_core_project_is_skipped_gracefully_with_exit_zero(monkeypatch, capsys):
+    active = _active()
+    active["selector"]["project_id"] = "universal-matching-core"
+    active["resolution"]["project"]["id"] = "universal-matching-core"
+
+    def fake_request(method, url, *, token, payload=None):
+        if url.startswith("http://127.0.0.1"):
+            return 200, active
+        raise AssertionError("unexpected GitHub call on skipped project")
+
+    monkeypatch.setattr(projection, "_json_request", fake_request)
+    monkeypatch.setenv("AGENTOS_ONE_URL", "http://127.0.0.1:8780")
+    monkeypatch.setenv("AGENTOS_CONTROLLER_TOKEN", "controller-secret")
+    monkeypatch.setenv("AGENTOS_GITHUB_TOKEN", "github-secret")
+
+    rc = projection.main()
+    captured = capsys.readouterr().out
+    assert rc == 0
+    assert "chatgpt_continuation_projection=SKIP unsupported_project" in captured
+    assert "updated=NO" in captured
+    assert "project_id=universal-matching-core" in captured
+    assert "controller-secret" not in captured
+    assert "github-secret" not in captured

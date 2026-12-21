@@ -5,7 +5,10 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-from agent_core.project_continuation_index import INITIAL_PROJECT_ID, publish_project_continuation
+from agent_core.project_continuation_index import publish_project_continuation
+import re
+
+_PROJECT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 from agent_core.resolve_facade import resolve_continuation
 
 HANDOFF_SCHEMA = "agentos.canonical-ir-handoff/v1"
@@ -118,17 +121,17 @@ def advance_canonical_ir(
         raise ValueError(f"unsupported handoff fields: {sorted(unknown)}")
 
     project_id = str(params.get("project_id") or "").strip()
-    if project_id != INITIAL_PROJECT_ID:
-        raise ValueError("canonical IR handoff is currently restricted to agentos-core")
+    if not project_id or not _PROJECT_ID_RE.match(project_id):
+        raise ValueError(f"invalid project_id: {project_id!r}")
     expected_index = str(params.get("expected_index_id") or "").strip()
     expected_ir = str(params.get("expected_ir_id") or "").strip()
     new_index = str(params.get("new_index_id") or "").strip()
     new_ir = str(params.get("new_ir_id") or "").strip()
     goal = str(params.get("goal") or "").strip()
     next_action = str(params.get("next_action") or "").strip()
-    if not all((expected_index, expected_ir, new_index, new_ir, goal, next_action)):
-        raise ValueError("handoff requires expected/new generation ids, goal, and next_action")
-    if expected_index == new_index or expected_ir == new_ir:
+    if not all((new_index, new_ir, goal, next_action)):
+        raise ValueError("handoff requires new generation ids, goal, and next_action")
+    if (expected_index and expected_index == new_index) or (expected_ir and expected_ir == new_ir):
         raise ValueError("handoff must create a new canonical generation")
 
     decisions_append = _clean_strings(params.get("decisions_append"), field="decisions_append")
@@ -150,14 +153,18 @@ def advance_canonical_ir(
     canonical_ir = continuation.get("canonical_ir") if isinstance(continuation.get("canonical_ir"), dict) else {}
     current_index = str(execution_head.get("index_id") or "").strip()
     current_ir = str(canonical_ir.get("ir_id") or "").strip()
-    if canonical_ir.get("schema_version") != IR_SCHEMA:
-        raise ValueError("current canonical IR is unavailable or unsupported")
-    if current_index != expected_index or current_ir != expected_ir:
-        raise ValueError(
-            "stale handoff request before publish: "
-            f"expected index={expected_index!r} ir={expected_ir!r}, "
-            f"found index={current_index!r} ir={current_ir!r}"
-        )
+    is_bootstrap = not current_index and not current_ir and not expected_index and not expected_ir
+    if not is_bootstrap:
+        if not all((expected_index, expected_ir)):
+            raise ValueError("handoff requires expected/new generation ids, goal, and next_action")
+        if canonical_ir.get("schema_version") != IR_SCHEMA:
+            raise ValueError("current canonical IR is unavailable or unsupported")
+        if current_index != expected_index or current_ir != expected_ir:
+            raise ValueError(
+                "stale handoff request before publish: "
+                f"expected index={expected_index!r} ir={expected_ir!r}, "
+                f"found index={current_index!r} ir={current_ir!r}"
+            )
 
     unsupported = set(canonical_ir) - _BASE_FIELDS - set(_CONTEXT_FIELDS)
     if unsupported:

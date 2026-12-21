@@ -9,6 +9,7 @@ from scripts.mio_rhythm_image_post_trigger import (
     MIN_REAL_IMAGE_BYTES,
     evaluate_rhythm_trigger,
     find_approved_draft_for_publish,
+    find_pending_image_draft,
 )
 
 
@@ -58,6 +59,36 @@ class TestMioRhythmImagePostTrigger(unittest.TestCase):
 
             j.write_text(json.dumps({"status": "approved_for_rhythm_publish", "image_path": str(img)}), encoding="utf-8")
             self.assertEqual(find_approved_draft_for_publish(d), j)
+
+    def test_find_pending_image_draft_detects_null_image_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            j = d / "mio-post-20261221-morning-intel-image-v1.json"
+            j.write_text(
+                json.dumps(
+                    {
+                        "status": "pending_image_generation",
+                        "image_path": None,
+                        "image_generation_request": {"generation_prompt": "test prompt"},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self.assertEqual(find_pending_image_draft(d), j)
+
+            img = d / "mio-post-20261221-morning-intel-image-v1.png"
+            img.write_bytes(b"\x89PNG" + b"\x00" * MIN_REAL_IMAGE_BYTES)
+            j.write_text(
+                json.dumps(
+                    {
+                        "status": "ready_for_review",
+                        "image_path": str(img),
+                        "image_generation_request": {"generation_prompt": "test prompt"},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self.assertIsNone(find_pending_image_draft(d))
 
     def test_iftv_video_bridge_inspect_and_dry_run_draft(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
