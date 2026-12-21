@@ -1,7 +1,7 @@
 ## 2026-12-21 — IF TV 6-Role Production Crew, Pipeline Skill & Google Flow Image-to-Video Runner
 
-1. **IF TV 7-Role Crew & 3-Gate Shift-Left Pipeline Skill (`.agent/roles/instances/iftv_*.md`, `.agent/skills/iftv_production_pipeline/SKILL.md`)**:
-   - 建立 7 位專屬影視製作角色（`iftv-producer`、`iftv-screenwriter`、`iftv-director`、`iftv-art-director`、`iftv-script-supervisor`、`iftv-post-engineer`、`iftv-critic`）與獨立資料層三層記憶空間（`/home/ubuntu/agent-data/personas/iftv-*/`），導入三段式前移門禁（Gate 1 劇本審 → Gate 2 場記連戲與影格審 → Gate 3 成片終審），在消耗 Google Flow 點數前攔截原著偏差、連戲穿幫與表情瑕疵。
+1. **IF TV 9-Role Full Studio Crew & 3-Gate Shift-Left Pipeline Skill (`.agent/roles/instances/iftv_*.md`, `.agent/skills/iftv_production_pipeline/SKILL.md`)**:
+   - 建立 9 位完整片廠編制角色（`iftv-producer`、`iftv-screenwriter`、`iftv-director`、`iftv-art-director`、`iftv-script-supervisor`、`iftv-post-engineer`、`iftv-sound-designer`、`iftv-critic`、`iftv-growth-distributor`）與獨立資料層三層記憶空間（`/home/ubuntu/agent-data/personas/iftv-*/`），並初始化版權合規音訊資產庫（`/home/ubuntu/agent-data/media/iftv-audio-library/catalog.json`）與三段式前移門禁（Gate 1 劇本審 → Gate 2 場記連戲與影格審 → Gate 3 成片終審）。
 2. **Google Flow Image-to-Video Automation (`scripts/google_flow_image_to_video_user.py`)**:
    - 新增適配新版繁中 Google Flow UI 之「圖像轉動畫」自動化腳本（支援 `新增圖片` 上傳、確認彈窗處理、`keyboard.insert_text` 填寫動作與口型提示詞、自動點擊 `核准` 與 hover 縮圖自動下載真實 `.mp4`）。
 

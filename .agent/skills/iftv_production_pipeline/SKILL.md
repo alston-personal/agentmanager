@@ -24,9 +24,14 @@ description: IF TV 影視製作 7 人劇組標準協作流水線（製片→編�
    - **影評人**核對微表情與構圖張力。未過 Gate 2 嚴禁送入 Google Flow 算圖。
 7. **影音後期技術總監（`iftv-post-engineer`）** — `.agent/roles/instances/iftv_post_engineer.md`
    - 操作 `scripts/google_flow_image_to_video_user.py` 走 Google Flow「圖像轉動畫」產出真實動態影片（禁靜態圖運鏡）。
-   - 有台詞鏡頭必指定原生中文口型發聲；後製混音必須保留原生人聲軌（`0:a`/`1:a`），背景音效僅低音量疊加。
-8. **【Gate 3：成片終審】獨立影評人（`iftv-critic`）** — `.agent/roles/instances/iftv_critic.md`
-   - 驗收動態流暢度、口型與人聲同步、字幕與音效節奏。PASS 方可交付使用者；FAIL 打回對應角色並沉澱教訓。
+   - 有台詞鏡頭必指定原生中文口型發聲；後製剪接必須保留原生人聲軌（Track 1），確保即使不加額外音軌也是一部完整有聲影片。
+8. **配音與音效指導（`iftv-sound-designer`）** — `.agent/roles/instances/iftv_sound_designer.md`
+   - 在保留 Track 1 原生人聲前提下，以非破壞性多軌混音疊加 Track 2（SFX 音效）與 Track 3（BGM 配樂，自動閃避人聲）。
+   - 維護 `/home/ubuntu/agent-data/media/iftv-audio-library/catalog.json`，嚴守版權紅線（僅收錄 `CC0` / `Royalty-Free Commercial` / `AI-Generated`）。
+9. **【Gate 3：成片終審】獨立影評人（`iftv-critic`）** — `.agent/roles/instances/iftv_critic.md`
+   - 驗收動態流暢度、口型與人聲同步、字幕與音效節奏。PASS 方可放行發行；FAIL 打回對應角色並沉澱教訓。
+10. **發行與流量營運（`iftv-growth-distributor`）** — `.agent/roles/instances/iftv_growth_distributor.md`
+    - 產出高點擊封面、標題、跨平台導流文案，並將觀眾留存數據回饋給製片與編劇。
 
 ## 記憶沉澱原則
 - 每次退件或新踩坑教訓，必須寫入對應角色於 `/home/ubuntu/agent-data/personas/iftv-<role>/memory/LESSONS.md`，確保跨對話持續進化。
