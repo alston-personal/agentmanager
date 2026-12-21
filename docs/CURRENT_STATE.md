@@ -1,3 +1,12 @@
+## 2026-12-21 — IF TV 6-Role Production Crew, Pipeline Skill & Google Flow Image-to-Video Runner
+
+1. **IF TV 6-Role Crew & Pipeline Skill (`.agent/roles/instances/iftv_*.md`, `.agent/skills/iftv_production_pipeline/SKILL.md`)**:
+   - 建立 6 位專屬影視製作角色（`iftv-producer`、`iftv-screenwriter`、`iftv-director`、`iftv-art-director`、`iftv-post-engineer`、`iftv-critic`）與獨立資料層三層記憶空間（`/home/ubuntu/agent-data/personas/iftv-*/`），將原著正文核對、原生 9:16 比例鎖定、原生中文口型發聲、原聲軌保留混音與獨立影評人盲審門禁固化為標準流程。
+2. **Google Flow Image-to-Video Automation (`scripts/google_flow_image_to_video_user.py`)**:
+   - 新增適配新版繁中 Google Flow UI 之「圖像轉動畫」自動化腳本（支援 `新增圖片` 上傳、確認彈窗處理、`keyboard.insert_text` 填寫動作與口型提示詞、自動點擊 `核准` 與 hover 縮圖自動下載真實 `.mp4`）。
+
+---
+
 ## 2026-12-21 — Phase 1 Autonomous Digest & Blocked Triage Notification (`scripts/completion_watchdog_tick.py`)
 
 1. **Acceptance Marker Parity & Proactive Blocked Notification (`scripts/completion_watchdog_tick.py`)**:
