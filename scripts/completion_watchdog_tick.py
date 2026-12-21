@@ -27,7 +27,69 @@ from approved_wow_paw_handoff import WORK_ID, handoff
 
 
 _PROJECT_RE = re.compile(r"\[([a-zA-Z0-9_.-]+)\]")
-_AC_MARKERS = ("[AC:", "[驗收:", "驗收標準", "acceptance")
+_AC_MARKERS = ("[AC:", "[驗收:", "| 驗收:", "驗收:", "驗收標準", "acceptance")
+_NOTIFY_COOLDOWN_SECONDS = 24 * 3600
+
+
+def _notify_blocked_triage_items(atlas_dir: Path, triaged_items: list[dict], now_iso: str) -> dict:
+    """Proactively notify the owner via Telegram when items are BLOCKED_NEEDS_HUMAN_TRIAGE."""
+    blocked = [item for item in triaged_items if item.get("status") == "BLOCKED_NEEDS_HUMAN_TRIAGE"]
+    if not blocked:
+        return {"notified": 0, "skipped": 0}
+
+    state_path = atlas_dir / "triage_notify_state.json"
+    state: dict[str, str] = {}
+    if state_path.is_file():
+        try:
+            loaded = json.loads(state_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                state = {str(k): str(v) for k, v in loaded.items()}
+        except (OSError, json.JSONDecodeError):
+            state = {}
+
+    now_dt = datetime.fromisoformat(now_iso.replace("Z", "+00:00"))
+    due_items: list[dict] = []
+    for item in blocked:
+        tid = str(item.get("triage_id") or "")
+        last_iso = state.get(tid)
+        if not last_iso:
+            due_items.append(item)
+            continue
+        try:
+            last_dt = datetime.fromisoformat(last_iso.replace("Z", "+00:00"))
+            if (now_dt - last_dt).total_seconds() >= _NOTIFY_COOLDOWN_SECONDS:
+                due_items.append(item)
+        except ValueError:
+            due_items.append(item)
+
+    if not due_items:
+        return {"notified": 0, "skipped": len(blocked)}
+
+    lines = [
+        f"🚨 AgentOS Blocked 任務待您決策 ({len(due_items)} 項)",
+        "以下任務卡在 BLOCKED_NEEDS_HUMAN_TRIAGE，需要您補齊驗收標準、授權或決定封存：",
+        "",
+    ]
+    for idx, item in enumerate(due_items[:8], 1):
+        lines.append(f"{idx}. [{item.get('project_id', 'unknown')}] {item.get('title', '')[:120]}")
+    if len(due_items) > 8:
+        lines.append(f"...另計 {len(due_items) - 8} 項，詳見 agent-data/atlas/triage_queue.json")
+
+    sent = False
+    try:
+        from atlas_daily_digest import send_telegram
+        sent = bool(send_telegram("\n".join(lines)))
+    except Exception:
+        sent = False
+
+    if sent:
+        for item in due_items:
+            state[str(item.get("triage_id") or "")] = now_iso
+        tmp = state_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(state_path)
+        return {"notified": len(due_items), "skipped": len(blocked) - len(due_items)}
+    return {"notified": 0, "skipped": len(blocked), "delivery": "skipped_or_failed"}
 
 
 def _extract_project(item: str) -> str:
@@ -110,12 +172,14 @@ def consume_atlas_attention_queue(root: Path, items: dict) -> dict:
     tmp = triage_path.with_suffix(".tmp")
     tmp.write_text(json.dumps(triage_payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     tmp.replace(triage_path)
+    notify_summary = _notify_blocked_triage_items(atlas_dir, triaged_items, now_iso)
     return {
         "status": "triaged",
         "cycle": attention.get("cycle"),
         "orphan_count": 0,
         "needs_human_triage_count": needs_human,
         "ready_for_intake_count": ready_intake,
+        "blocked_notify": notify_summary,
     }
 
 

@@ -1,3 +1,11 @@
+## 2026-12-21 — Phase 1 Autonomous Digest & Blocked Triage Notification (`scripts/completion_watchdog_tick.py`)
+
+1. **Acceptance Marker Parity & Proactive Blocked Notification (`scripts/completion_watchdog_tick.py`)**:
+   - 擴充 `_AC_MARKERS` 支援 `| 驗收:` 與 `驗收:` 格式，修正具備標準驗收指令的待辦任務在 `triage_queue.json` 中被誤判為 `BLOCKED_NEEDS_HUMAN_TRIAGE` 的問題（5 筆任務已轉為 `READY_FOR_INTAKE`）。
+   - 新增 `_notify_blocked_triage_items()`，當任務進入 `BLOCKED_NEEDS_HUMAN_TRIAGE` 且超過 24 小時冷卻期（狀態記錄於 `$AGENT_DATA_ROOT/atlas/triage_notify_state.json`）時，透過 `atlas_daily_digest.send_telegram` 主動推播給使用者決策，避免任務靜默卡死。
+
+---
+
 ## 2026-12-10 — WBS-3 Phase 3: Complete Standalone Convergence for Final 13 `agent_core` Modules
 
 1. **Standalone Declaration Convergence (`agent_core/`)**:
