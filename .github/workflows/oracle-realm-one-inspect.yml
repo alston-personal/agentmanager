@@ -89,7 +89,7 @@ jobs:
           print(json.dumps(result,indent=2,sort_keys=True))
           PY
       - name: Upload inspection evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: realm-one-runtime-inspection
           path: /tmp/realm-one-runtime-inspection.json

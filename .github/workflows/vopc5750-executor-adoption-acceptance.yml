@@ -112,7 +112,7 @@ jobs:
 
       - name: Upload bounded runtime gate receipt
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vopc5750-runtime-generation-${{ github.run_id }}
           path: ${{ runner.temp }}/vopc5750-runtime-generation.txt

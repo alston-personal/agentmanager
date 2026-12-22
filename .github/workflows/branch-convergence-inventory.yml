@@ -81,7 +81,7 @@ jobs:
           (root/"manifest.json").write_text(json.dumps(manifest,indent=2))
           print(f"pinned_inventory_files={len(items)}")
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: branch-convergence-pinned-inventory-${{ github.sha }}

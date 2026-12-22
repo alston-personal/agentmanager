@@ -55,7 +55,7 @@ jobs:
           grep -q 'runner_window_dispatch=PASS' "$RUNNER_TEMP/browser-identity-sessions.txt"
       - name: Upload bounded install receipt
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: browser-identity-sessions-${{ github.run_id }}
           path: ${{ runner.temp }}/browser-identity-sessions.txt
