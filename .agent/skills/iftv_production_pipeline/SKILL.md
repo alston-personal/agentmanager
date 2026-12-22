@@ -25,7 +25,9 @@ description: IF TV 影視製作 7 人劇組標準協作流水線（製片→編�
 7. **影音後期技術總監（`iftv-post-engineer`）** — `.agent/roles/instances/iftv_post_engineer.md`
    - 操作 `scripts/google_flow_image_to_video_user.py` 走 Google Flow「圖像轉動畫」產出真實動態影片（禁靜態圖運鏡）。
    - 有台詞鏡頭必指定原生中文口型發聲；後製剪接必須保留原生人聲軌（Track 1），確保即使不加額外音軌也是一部完整有聲影片。
-8. **配音與音效指導（`iftv-sound-designer`）** — `.agent/roles/instances/iftv_sound_designer.md`
+8. **配音導演（`iftv-voice-director`）** — `.agent/roles/instances/iftv_voice_director.md`
+   - 專責人聲選角、中文咬字避破音、情緒指導與「旁白避嘴鐵律（No-Talking-Mouth under VO）」；嚴禁英文底層 TTS 硬唸中文，口型鏡頭嚴控 3–5 字短句確保 100% 說完。
+9. **配音與音效指導（`iftv-sound-designer`）** — `.agent/roles/instances/iftv_sound_designer.md`
    - 在保留 Track 1 原生人聲前提下，以非破壞性多軌混音疊加 Track 2（SFX 音效）與 Track 3（BGM 配樂，自動閃避人聲）。
    - 維護 `/home/ubuntu/agent-data/media/iftv-audio-library/catalog.json`，嚴守版權紅線（僅收錄 `CC0` / `Royalty-Free Commercial` / `AI-Generated`）。
 9. **【Gate 3：成片終審】獨立影評人（`iftv-critic`）** — `.agent/roles/instances/iftv_critic.md`
