@@ -5,7 +5,13 @@ from __future__ import annotations
 
 import os
 import signal
+import sys
 import time
+from pathlib import Path
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+_REPO_ROOT = str(Path(__file__).resolve().parent.parent)
+sys.path[:] = [_REPO_ROOT, *(p for p in sys.path if p not in (_SCRIPTS_DIR, _REPO_ROOT))]
 
 from agentos_node.control_plane_client import ControlPlaneClient
 from agentos_node.remote_worker import build_default_worker, run_once

@@ -4,8 +4,10 @@ import json
 import os
 import platform
 import shutil
+import signal
 import socket
 import subprocess
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -101,12 +103,23 @@ class ThinClient:
         'code', 'cursor', 'antigravity', 'claude', 'codex', 'gemini',
     )
 
-    def __init__(self, identity: NodeIdentity, policy: ThinClientPolicy, adapters: AdapterRegistry | None = None):
+    def __init__(
+        self,
+        identity: NodeIdentity,
+        policy: ThinClientPolicy,
+        adapters: AdapterRegistry | None = None,
+        *,
+        manifest_cache_ttl_seconds: float = 60.0,
+    ):
         self.identity = identity
         self.policy = policy
         self.adapters = adapters if adapters is not None else AdapterRegistry(load_configured_adapters())
         self.hostname = socket.gethostname()
         self.started_at = _utc_now()
+        self._manifest_cache_ttl_seconds = max(0.0, float(manifest_cache_ttl_seconds))
+        self._manifest_cache: dict[str, Any] | None = None
+        self._manifest_cache_at: float = 0.0
+        self._manifest_lock = threading.Lock()
 
     def discover_tools(self) -> dict[str, str]:
         found: dict[str, str] = {}
@@ -119,7 +132,14 @@ class ThinClient:
     def surface_inventory(self) -> dict[str, Any]:
         return discover_surfaces()
 
-    def capability_manifest(self) -> dict[str, Any]:
+    def capability_manifest(self, *, force_refresh: bool = False) -> dict[str, Any]:
+        if not force_refresh and self._manifest_cache_ttl_seconds > 0.0:
+            now = time.monotonic()
+            with self._manifest_lock:
+                if self._manifest_cache is not None and (now - self._manifest_cache_at) < self._manifest_cache_ttl_seconds:
+                    cached = dict(self._manifest_cache)
+                    cached['observed_at'] = _utc_now()
+                    return cached
         tools = self.discover_tools()
         surface_inventory = self.surface_inventory()
         caps = [
@@ -188,7 +208,7 @@ class ThinClient:
                         runtime = dict(data)
             except (OSError, ValueError):
                 pass
-        return {
+        manifest = {
             'schema': 'agentos.node-manifest/v0.1',
             'realm_id': self.identity.realm_id,
             'node_id': self.identity.node_id,
@@ -209,6 +229,10 @@ class ThinClient:
                 'writable': [str(p.expanduser().resolve()) for p in self.policy.writable_roots],
             },
         }
+        with self._manifest_lock:
+            self._manifest_cache = dict(manifest)
+            self._manifest_cache_at = time.monotonic()
+        return manifest
 
     def heartbeat(self) -> dict[str, Any]:
         manifest = self.capability_manifest()
@@ -574,8 +598,36 @@ class ThinClient:
                     stdout, stderr = '', ''
                 raise TimeoutError(f'shell.exec timed out after {timeout}s and process tree was terminated')
         else:
-            completed = subprocess.run([resolved, *argv], cwd=str(cwd), text=True, capture_output=True, timeout=timeout, check=False)
-            returncode, stdout, stderr = completed.returncode, completed.stdout, completed.stderr
+            proc = subprocess.Popen(
+                [resolved, *argv],
+                cwd=str(cwd),
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                start_new_session=True,
+            )
+            try:
+                stdout, stderr = proc.communicate(timeout=timeout)
+                returncode = int(proc.returncode or 0)
+            except subprocess.TimeoutExpired:
+                # Terminate the entire POSIX process group so grandchild/background
+                # processes spawned by the command cannot leak as unbounded orphans.
+                try:
+                    os.killpg(proc.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                try:
+                    proc.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                try:
+                    stdout, stderr = proc.communicate(timeout=5)
+                except Exception:
+                    stdout, stderr = '', ''
+                raise TimeoutError(f'shell.exec timed out after {timeout}s and process group was terminated')
         return {
             'returncode': returncode,
             'stdout': stdout[-30000:],
