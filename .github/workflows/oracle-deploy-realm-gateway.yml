@@ -56,7 +56,7 @@ jobs:
           trap 'rm -rf "$gateway_pytests"' EXIT
           cp tests/test_realm_scheduler_oidc.py "$gateway_pytests/test_realm_scheduler_oidc.py"
           PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}" python3 -m pytest -q -c /dev/null --import-mode=importlib --rootdir="$gateway_pytests" "$gateway_pytests/test_realm_scheduler_oidc.py"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
