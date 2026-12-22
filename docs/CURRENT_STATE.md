@@ -1,3 +1,17 @@
+## 2026-12-21 — IF TV 6-Role Production Crew, Pipeline Skill & Google Flow Image-to-Video Runner
+
+1. **IF TV 10-Role Full Studio Crew & 3-Gate Shift-Left Pipeline Skill (`.agent/roles/instances/iftv_*.md`, `.agent/skills/iftv_production_pipeline/SKILL.md`)**:
+   - 建立 10 位完整片廠編制角色（`iftv-producer`、`iftv-screenwriter`、`iftv-director`、`iftv-art-director`、`iftv-script-supervisor`、`iftv-post-engineer`、`iftv-voice-director`、`iftv-sound-designer`、`iftv-critic`、`iftv-growth-distributor`）與獨立資料層三層記憶空間（`/home/ubuntu/agent-data/personas/iftv-*/`），並初始化版權合規音訊資產庫（`/home/ubuntu/agent-data/media/iftv-audio-library/catalog.json`）、影像素材庫與三段式前移門禁（Gate 1 劇本審 → Gate 2 場記連戲與影格審 → Gate 3 成片終審）。
+2. **Google Flow Image-to-Video Automation (`scripts/google_flow_image_to_video_user.py`)**:
+   - 新增適配新版繁中 Google Flow UI 之「圖像轉動畫」自動化腳本（支援 `新增圖片` 上傳、確認彈窗處理、`keyboard.insert_text` 填寫動作與口型提示詞、自動點擊 `核准` 與 hover 縮圖自動下載真實 `.mp4`）。
+
+---
+
+## 2026-12-21 — Phase 1 Autonomous Digest & Blocked Triage Notification (`scripts/completion_watchdog_tick.py`)
+
+1. **Acceptance Marker Parity & Proactive Blocked Notification (`scripts/completion_watchdog_tick.py`)**:
+   - 擴充 `_AC_MARKERS` 支援 `| 驗收:` 與 `驗收:` 格式，修正具備標準驗收指令的待辦任務在 `triage_queue.json` 中被誤判為 `BLOCKED_NEEDS_HUMAN_TRIAGE` 的問題（5 筆任務已轉為 `READY_FOR_INTAKE`）。
+   - 新增 `_notify_blocked_triage_items()`，當任務進入 `BLOCKED_NEEDS_HUMAN_TRIAGE` 且超過 24 小時冷卻期（狀態記錄於 `$AGENT_DATA_ROOT/atlas/triage_notify_state.json`）時，透過 `atlas_daily_digest.send_telegram` 主動推播給使用者決策，避免任務靜默卡死。
 ## 2026-12-14 — Cross-Node Knowledge Mesh Phase 3: Event Bus & PreInvocation Cross-Node IR Update Hint
 
 1. **Mesh Event Bus (`agent_core/cross_node_mesh.py`, `agent_core/realm_server.py`)**:
@@ -3253,6 +3267,7 @@ Added a unified proactive health, governance, and conversation digest tool to el
 - **Verification**: Unit tested in `tests/test_atlas_daily_digest.py`.
 
 - **Shared OAuth Bridge Multi-Host Support (`agent_core/shared_auth_bridge.py`)**: 擴充 `AUTHORIZED_HOSTS`（預設支援 `agentos.milkcat.org` 與 `studio.milkcat.org`）與 `allowed_hosts` 彈性白名單參數，透傳已驗證之第一方 `Host` / `X-Forwarded-Host` 並維持拒絕任意外部 Host；驗證：`tests/test_agentos_shared_auth_bridge.py`。
+- **ChatGPT Web Bridge Playwright Lifecycle Guard (`agentos_node/chatgpt_web_bridge.py`)**: 將 `serve()` 之 `snapshot_sessions()` 輪詢間隔與請求輪詢（`0.5s`）解耦為 `30s`，並於 `_with_browser()` 連線失敗時保證呼叫 `p.stop()`，避免 `/tmp/playwright-artifacts-*` 高頻洩漏。
 
 ### 2026-12-14 — Image2IR 與 Blender Headless IR23D 編譯器 (`tools/ir23d/`)
 

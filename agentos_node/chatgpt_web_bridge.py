@@ -150,11 +150,17 @@ def _classify(page) -> dict[str, Any]:
 def _with_browser():
     from playwright.sync_api import sync_playwright
     p = sync_playwright().start()
-    browser = p.chromium.connect_over_cdp(CDP_URL)
-    if not browser.contexts:
-        p.stop()
-        raise RuntimeError("chatgpt_web_no_browser_context")
-    return p, browser
+    try:
+        browser = p.chromium.connect_over_cdp(CDP_URL)
+        if not browser.contexts:
+            raise RuntimeError("chatgpt_web_no_browser_context")
+        return p, browser
+    except Exception:
+        try:
+            p.stop()
+        except Exception:
+            pass
+        raise
 
 
 def snapshot_sessions() -> dict[str, Any]:
@@ -283,12 +289,13 @@ def process_request(request: dict[str, Any]) -> dict[str, Any]:
         p.stop()
 
 
-def run_once() -> int:
+def run_once(include_snapshot: bool = True) -> int:
     _write_descriptor()
-    try:
-        snapshot_sessions()
-    except Exception as exc:
-        _event("provider_error", state="provider_error", detail=f"{type(exc).__name__}:{exc}")
+    if include_snapshot:
+        try:
+            snapshot_sessions()
+        except Exception as exc:
+            _event("provider_error", state="provider_error", detail=f"{type(exc).__name__}:{exc}")
     requests = root() / "requests"
     receipts = root() / "receipts"
     requests.mkdir(parents=True, exist_ok=True)
@@ -324,10 +331,15 @@ def run_once() -> int:
     return processed
 
 
-def serve(interval: float = 0.5) -> None:
+def serve(interval: float = 0.5, snapshot_interval: float = 30.0) -> None:
     _write_descriptor()
+    last_snapshot = 0.0
     while True:
-        run_once()
+        now = time.monotonic()
+        should_snapshot = (now - last_snapshot) >= snapshot_interval
+        run_once(include_snapshot=should_snapshot)
+        if should_snapshot:
+            last_snapshot = now
         time.sleep(interval)
 
 
