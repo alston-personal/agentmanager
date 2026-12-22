@@ -14,7 +14,7 @@ jobs:
     runs-on: [self-hosted, Linux, ARM64, oracle]
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Bump Chamber local extension to 1.0.60
         shell: bash
         run: |

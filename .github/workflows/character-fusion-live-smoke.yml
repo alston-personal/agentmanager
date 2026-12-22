@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Validate workflow contract
         run: |
           grep -Fq 'character_fusion_worker.py' .github/workflows/character-fusion-live-smoke.yml
