@@ -55,6 +55,36 @@ python3 scripts/agentos_env.py --env-file ~/.agentos.secrets list
 
 ---
 
+## 🌐 跨節點集中派發（Central Secret Broker — 推薦給 Thin Client）
+
+邊緣節點（如 `dqa03`）**不需各自維護 `.env` 或 `~/.agentos.secrets`**，改由中樞（Oracle ONE）統一保管並採 **Fail-Closed 白名單**授權，Thin Client 僅於記憶體取用、不落盤：
+
+### 中樞端授權（Oracle ONE）
+```bash
+# 授權指定節點可讀取特定鍵名
+python3 scripts/agentos_env.py grant dqa03 TESTRAIL_URL TESTRAIL_USERNAME TESTRAIL_API_KEY
+
+# 查看授權白名單（不顯示明文）
+python3 scripts/agentos_env.py grants dqa03
+
+# 撤銷授權
+python3 scripts/agentos_env.py revoke dqa03 TESTRAIL_API_KEY
+```
+
+### Thin Client 端取用（邊緣節點，不落盤）
+```bash
+# 查看本節點被授權的鍵名
+agentos-client secret list
+
+# 直接將授權密鑰注入子程序環境變數並執行（推薦，完全不落盤）
+agentos-client secret exec --keys TESTRAIL_URL TESTRAIL_USERNAME TESTRAIL_API_KEY -- <your-mcp-command>
+
+# 單鍵取值（供腳本注入環境變數，嚴禁 echo 印出）
+agentos-client secret get TESTRAIL_API_KEY
+```
+
+---
+
 ## 🐍 Python 程式呼叫方式
 
 ```python

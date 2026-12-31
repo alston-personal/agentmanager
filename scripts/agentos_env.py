@@ -27,6 +27,7 @@ from agent_core.env_store import (  # noqa: E402
     list_env_keys,
     set_env,
 )
+from agent_core.secret_broker import SecretBroker  # noqa: E402
 
 
 def main() -> int:
@@ -49,6 +50,18 @@ def main() -> int:
     p_del.add_argument("key")
 
     sub.add_parser("list", help="僅列出所有已設定的環境變數名稱（不顯示明文值）")
+
+    p_grant = sub.add_parser("grant", help="授權指定節點透過 Central Secret Broker 讀取指定密鑰鍵名")
+    p_grant.add_argument("node_id", help="目標節點 ID（例如 dqa03）")
+    p_grant.add_argument("keys", nargs="+", help="授權的環境變數鍵名列表")
+    p_grant.add_argument("--note", default="", help="選用備註")
+
+    p_revoke = sub.add_parser("revoke", help="撤銷指定節點的密鑰讀取授權")
+    p_revoke.add_argument("node_id", help="目標節點 ID")
+    p_revoke.add_argument("keys", nargs="+", help="撤銷的環境變數鍵名列表")
+
+    p_grants = sub.add_parser("grants", help="查詢節點密鑰授權白名單（不顯示明文值）")
+    p_grants.add_argument("node_id", nargs="?", default=None, help="選用：指定單一節點 ID")
 
     args = parser.parse_args()
 
@@ -81,6 +94,24 @@ def main() -> int:
     if args.command == "list":
         for k in list_env_keys(env_file=args.env_file):
             print(k)
+        return 0
+
+    if args.command == "grant":
+        broker = SecretBroker(env_file=args.env_file)
+        result = broker.grant_keys(args.node_id, args.keys, note=args.note)
+        print(json.dumps({"ok": True, **result}, ensure_ascii=False))
+        return 0
+
+    if args.command == "revoke":
+        broker = SecretBroker(env_file=args.env_file)
+        result = broker.revoke_keys(args.node_id, args.keys)
+        print(json.dumps({"ok": True, **result}, ensure_ascii=False))
+        return 0
+
+    if args.command == "grants":
+        broker = SecretBroker(env_file=args.env_file)
+        result = broker.get_grants(args.node_id)
+        print(json.dumps({"ok": True, "grants": result}, ensure_ascii=False, indent=2))
         return 0
 
     return 1
