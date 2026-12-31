@@ -273,6 +273,26 @@ def _build_projected_ir(
         }
 
 
+def _build_cross_node_mesh_hint(
+    data_root: Path,
+    *,
+    project_id: str,
+    current_node_id: str | None = None,
+) -> dict[str, Any] | None:
+    """產出跨節點知識網 IR 更新提醒（有更新才回傳，失敗不阻斷主流程）。"""
+    try:
+        from agent_core.cross_node_mesh import CrossNodeMeshStore
+
+        hint = CrossNodeMeshStore(data_root).build_preinvocation_hint(
+            project=project_id,
+            current_node_id=current_node_id,
+            limit=5,
+        )
+        return hint if hint.get("has_updates") else None
+    except Exception:
+        return None
+
+
 def build_injection(
     payload: dict[str, Any],
     gateway: OracleLocalGateway | None = None,
@@ -338,6 +358,13 @@ def build_injection(
         "model_name": payload.get("modelName"),
         "credential_exposed": False,
     }
+    mesh_hint = _build_cross_node_mesh_hint(
+        resolved_data_root,
+        project_id=project_id,
+        current_node_id=str(status.get("node_id") or "").strip() or None,
+    )
+    if mesh_hint:
+        envelope["cross_node_mesh_updates"] = mesh_hint
     message = (
         "AgentOS ONE pointer (hydrated once per conversation). "
         "Workspace path is not continuation authority; newer explicit user intent wins. "

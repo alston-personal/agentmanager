@@ -7,6 +7,9 @@
     "fengshui.north.detect": 1,
     "fengshui.analysis.generate": 2,
     "fengshui.compare.deep": 3,
-    "fengshui.3d.generate": 5
+    "fengshui.3d.generate": 5,
+    "fitting_room.cache_hit": 0,
+    "fitting_room.subject.upload": 0,
+    "fitting_room.tryon.batch": 2
   }
 }

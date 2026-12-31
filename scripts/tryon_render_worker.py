@@ -7,9 +7,11 @@ import os
 import hashlib
 import inspect
 import io
+import itertools
 import sys
 import time
 import shutil
+import subprocess
 import tempfile
 import urllib.request
 import urllib.parse
@@ -67,24 +69,34 @@ BASE_BODY_URL = os.environ.get(
 CLOTHING_SUPPORTED = {
     "upper_inner": "upper garment",
     "upper_main": "upper garment",
+    "upper_body": "upper garment",
     "upper_outer": "outerwear",
     "lower_main": "lower garment",
     "onepiece": "one-piece garment",
 }
 
 ANY_ITEM_SUPPORTED = {
+    "socks": "socks",
     "shoes": "shoe",
     "bag": "bag",
+    "accessory_1": "headwear or primary accessory",
+    "accessory_2": "scarf or secondary accessory",
+    "accessories": "fashion accessory",
 }
 
 ORDER = [
     "upper_inner",
     "upper_main",
+    "upper_body",
     "lower_main",
     "onepiece",
     "upper_outer",
+    "socks",
     "shoes",
     "bag",
+    "accessory_1",
+    "accessory_2",
+    "accessories",
 ]
 
 
@@ -212,6 +224,9 @@ class _ImageMetaParser(HTMLParser):
 
 
 def resolve_input_image_url(url: str) -> str:
+    # NET `_color_` URLs are 40x40 color swatches, not garment photos; upgrade to `_400_`.
+    if "net.wimg.tw/" in url and "_color_" in url:
+        url = url.replace("_color_", "_400_")
     req = urllib.request.Request(
         url,
         headers={
@@ -334,7 +349,11 @@ def resolve_gemini_api_key() -> str | None:
     return chain[0][1] if chain else None
 
 
-def _load_image_b64(source: str, default_suffix: str) -> tuple[str, str, list[Path]]:
+def _load_image_b64(
+    source: str,
+    default_suffix: str,
+    crop_layer: str | None = None,
+) -> tuple[str, str, list[Path]]:
     temp_paths: list[Path] = []
     if source.startswith(("http://", "https://")):
         local_path = download_input(source, default_suffix)
@@ -345,8 +364,17 @@ def _load_image_b64(source: str, default_suffix: str) -> tuple[str, str, list[Pa
             raise RuntimeError(f"image input missing: {source}")
 
     with Image.open(local_path) as img:
+        rgb = img.convert("RGB")
+        w, h = rgb.size
+        # For full-body portrait model photos, crop to the target garment region so
+        # non-target items (e.g. a pants photo's short-sleeve T-shirt) cannot leak.
+        if crop_layer and h >= int(w * 1.15):
+            if crop_layer in {"upper_inner", "upper_main", "upper_outer"}:
+                rgb = rgb.crop((0, 0, w, int(h * 0.60)))
+            elif crop_layer == "lower_main":
+                rgb = rgb.crop((0, int(h * 0.35), w, h))
         buf = io.BytesIO()
-        img.convert("RGB").save(buf, format="JPEG", quality=92)
+        rgb.save(buf, format="JPEG", quality=92)
         encoded = base64.b64encode(buf.getvalue()).decode("ascii")
     return "image/jpeg", encoded, temp_paths
 
@@ -374,18 +402,42 @@ def nano_banana_try_on_batch(
         parts: list[dict[str, Any]] = []
         item_lines: list[str] = []
         garment_parts: list[dict[str, Any]] = []
+        layer_isolation_rules = {
+            "upper_inner": "Extract ONLY the inner upper-body top (exact color, sleeve length, neckline, fabric); strictly IGNORE any pants, skirts, shoes, hats, or accessories in this reference image.",
+            "upper_main": "Extract ONLY the main upper-body top/shirt (exact color, sleeve length—such as long sleeves vs short sleeves—neckline, ribbed/fabric texture); strictly IGNORE any pants, skirts, shoes, hats, or accessories in this reference image. Completely replace the base top from Image 1.",
+            "upper_outer": "Extract ONLY the outer jacket/coat/cardigan; strictly IGNORE any inner tops, pants, skirts, or shoes in this reference image.",
+            "lower_main": "Extract ONLY the lower-body trousers/pants/skirt (exact waist/tie detail, silhouette, color, length); strictly IGNORE the top/T-shirt, shoes, or bags worn by the model in this reference image.",
+            "onepiece": "Extract ONLY the one-piece dress/jumpsuit; strictly IGNORE shoes, bags, or accessories in this reference image.",
+            "shoes": "Extract ONLY the footwear/shoes and put them on BOTH feet of the person in Image 1; strictly IGNORE any clothing in this reference image.",
+            "socks": "Extract ONLY the socks and wear them naturally on BOTH ankles/feet (visible above the shoes if applicable); strictly IGNORE any other items in this reference image.",
+            "bag": "Extract ONLY the bag/handbag and wear or carry it naturally using one of the person's TWO real arms (either draped over a shoulder/forearm OR naturally adjusting one arm's pose to hold it)—NEVER add a third arm or extra hand; strictly IGNORE any clothing in this reference image.",
+            "accessory_1": "Extract ONLY this primary accessory (e.g. cap/hat/headwear) and wear it naturally on the person in Image 1 without distorting face identity or hair; strictly IGNORE any other items.",
+            "accessory_2": "Extract ONLY this secondary accessory (e.g. scarf/neckwear/belt) and drape or wear it naturally on the person in Image 1; strictly IGNORE any other items.",
+            "accessories": "Extract ONLY this fashion accessory and wear it naturally on the person in Image 1; strictly IGNORE any other items.",
+        }
         for idx, (layer, garment_url, description) in enumerate(items, start=2):
-            g_mime, g_b64, g_temps = _load_image_b64(garment_url, ".jpg")
+            g_mime, g_b64, g_temps = _load_image_b64(garment_url, ".jpg", crop_layer=layer)
             temp_inputs.extend(g_temps)
-            item_lines.append(f"- Image {idx}: {layer} ({description})")
+            rule = layer_isolation_rules.get(
+                layer,
+                f"Extract ONLY the {layer} item; ignore all other garments worn by the model in this reference image.",
+            )
+            item_lines.append(f"- Image {idx} [{layer}] ({description}): {rule}")
             garment_parts.append({"inlineData": {"mimeType": g_mime, "data": g_b64}})
 
         prompt = (
             "Perform a precise multi-item virtual try-on. "
             "Keep the exact person from Image 1—preserving face identity, hair, "
             "body proportions, pose, lighting, and clean studio background—and naturally "
-            "dress or equip them with ALL of the following items simultaneously with realistic "
-            "fabric draping and fit, full body head-to-toe visible:\n"
+            "dress or equip them with ALL of the following target items simultaneously with realistic "
+            "fabric draping and fit, full body head-to-toe visible.\n"
+            "CRITICAL RULE: Each reference image may show a full-body model wearing multiple garments. "
+            "For EVERY reference image below, you MUST extract ONLY its designated layer and STRICTLY IGNORE "
+            "all other garments worn by the reference model (for example, NEVER copy the T-shirt/top from a lower_main pants photo, "
+            "and NEVER copy the pants from an upper_main top photo). "
+            "STRICT ANATOMY RULE: The person MUST have EXACTLY TWO arms and TWO hands—NEVER generate a third arm, extra hand, or extra limb. "
+            "You may naturally adjust one arm's pose to hold or carry a bag/accessory if needed, or drape it over a shoulder/forearm, as long as the person has strictly two arms total. "
+            "Every listed layer MUST be visibly applied:\n"
             + "\n".join(item_lines)
         )
         parts.append({"text": prompt})
@@ -854,15 +906,37 @@ def longest_cached_prefix(
     job: dict[str, Any],
     target_layers: list[str],
 ) -> tuple[list[str], str | None, Path | None]:
-    # Only reuse a prefix of the canonical render order. Reusing an arbitrary
-    # subset could bake layers in the wrong order and make later passes lie
-    # about the visual result.
     for end in range(len(target_layers) - 1, 0, -1):
         prefix = target_layers[:end]
         hit = cached_render(job, prefix)
         if hit is not None:
             key, cached = hit
             return prefix, key, cached
+    return [], None, None
+
+
+def largest_cached_subset(
+    job: dict[str, Any],
+    target_layers: list[str],
+) -> tuple[list[str], str | None, Path | None]:
+    """Find the largest quality-accepted cached subset of target_layers (e.g. {1,2,7} for {1,2,5,7})."""
+    if len(target_layers) <= 1:
+        return [], None, None
+    # Prefer contiguous prefix first when tied in size.
+    for size in range(len(target_layers) - 1, 0, -1):
+        prefix = target_layers[:size]
+        hit = cached_render(job, prefix)
+        if hit is not None:
+            key, cached = hit
+            return prefix, key, cached
+        for combo in itertools.combinations(target_layers, size):
+            subset = list(combo)
+            if subset == prefix:
+                continue
+            hit = cached_render(job, subset)
+            if hit is not None:
+                key, cached = hit
+                return subset, key, cached
     return [], None, None
 
 
@@ -937,28 +1011,37 @@ def process_job(path: Path, job: dict[str, Any]) -> None:
     # cached render and only compute the newly added layers. This is especially
     # important for quota-bound any-item providers such as shoes and bags.
     person_url = BASE_BODY_URL
+    requested_body = job.get("input", {}).get("baseBodyAsset")
+    if isinstance(requested_body, str) and requested_body.strip():
+        candidate_body = Path(requested_body.strip())
+        user_subjects_root = (DATA_ROOT / "projects" / "dressup-simulator" / "user_subjects").resolve()
+        try:
+            resolved_body = candidate_body.resolve()
+            if resolved_body.is_relative_to(user_subjects_root) and resolved_body.is_file():
+                person_url = str(resolved_body)
+        except Exception:
+            pass
     seed_base = abs(hash(job["jobId"])) % 100000
     provider_outputs: list[dict[str, Any]] = []
     rendered_layers: list[str] = []
     pending_layers: list[str] = []
     warnings: list[dict[str, str]] = []
 
-    prefix_layers, prefix_cache_key, prefix_cache_path = longest_cached_prefix(job, target_layers)
-    start_index = 0
+    prefix_layers, prefix_cache_key, prefix_cache_path = largest_cached_subset(job, target_layers)
     if prefix_cache_path is not None:
         person_url = str(prefix_cache_path)
         rendered_layers.extend(prefix_layers)
-        start_index = len(prefix_layers)
         provider_outputs.append(
             {
                 "layer": "+".join(prefix_layers),
-                "provider": "real-render-cache-prefix",
+                "provider": "real-render-cache-subset",
                 "providerSpace": "local-cache",
                 "output": str(prefix_cache_path),
             }
         )
 
-    remaining_layers = target_layers[start_index:]
+    remaining_layers = [layer for layer in target_layers if layer not in prefix_layers]
+    start_index = len(prefix_layers)
     batch_handled = False
     if (
         len(remaining_layers) > 1
@@ -966,6 +1049,7 @@ def process_job(path: Path, job: dict[str, Any]) -> None:
         and (TRYON_PROVIDER_MODE == "nano-banana-3" or resolve_gemini_api_key())
     ):
         batchable: list[tuple[str, str, str]] = []
+        valid_remaining: list[str] = []
         for layer in remaining_layers:
             item = selected[layer]
             source_url = item.get("sourceImageUrl") if isinstance(item, dict) else None
@@ -973,10 +1057,24 @@ def process_job(path: Path, job: dict[str, Any]) -> None:
                 pending_layers.append(layer)
                 warnings.append({"layer": layer, "code": "missing_source_image"})
                 continue
+            try:
+                resolved_url = resolve_input_image_url(source_url)
+            except Exception as url_exc:
+                pending_layers.append(layer)
+                warnings.append(
+                    {
+                        "layer": layer,
+                        "code": "invalid_source_image",
+                        "message": f"{type(url_exc).__name__}: {url_exc}"[:700],
+                    }
+                )
+                continue
             garment_name = str(item.get("name") or "garment") if isinstance(item, dict) else "garment"
             layer_label = CLOTHING_SUPPORTED.get(layer) or ANY_ITEM_SUPPORTED.get(layer) or layer
-            batchable.append((layer, source_url, f"{garment_name}; {layer_label}"))
+            batchable.append((layer, resolved_url, f"{garment_name}; {layer_label}"))
+            valid_remaining.append(layer)
 
+        remaining_layers = valid_remaining
         if batchable:
             try:
                 for chunk_start in range(0, len(batchable), NANO_BANANA_BATCH_SIZE):
@@ -1129,8 +1227,98 @@ def process_job(path: Path, job: dict[str, Any]) -> None:
         "cacheKey": cache_key,
         "prefixCacheKey": prefix_cache_key,
     }
+    _settle_job_billing(job)
     atomic_write(path, job)
     update_current(job)
+    report_tryon_anomaly_to_github(job)
+
+
+def _settle_job_billing(job: dict[str, Any]) -> None:
+    if not isinstance(job.get("billing"), dict) or not job["billing"].get("reservationId"):
+        return
+    try:
+        from agent_core.fitting_room_service import FittingRoomService
+        FittingRoomService(data_root=DATA_ROOT).settle_tryon_job(job)
+    except Exception:
+        pass
+
+
+def _should_report_tryon_anomaly(job: dict[str, Any]) -> bool:
+    if job.get("status") == "failed":
+        return True
+    output = job.get("output") if isinstance(job.get("output"), dict) else {}
+    if output.get("pendingLayers"):
+        return True
+    warnings = output.get("warnings") if isinstance(output.get("warnings"), list) else []
+    reportable_codes = {
+        "invalid_source_image",
+        "missing_source_image",
+        "layer_renderer_failed",
+        "nano_banana_batch_fallback",
+    }
+    return any(isinstance(w, dict) and w.get("code") in reportable_codes for w in warnings)
+
+
+def report_tryon_anomaly_to_github(job: dict[str, Any]) -> dict[str, Any] | None:
+    """自動將試穿異常（缺層、壞圖連結、渲染失敗）登記或更新至追蹤 GitHub Issue（不阻斷主流程）。"""
+    if os.environ.get("AGENTOS_TRYON_AUTO_ISSUE", "1").strip() == "0":
+        return None
+    if not _should_report_tryon_anomaly(job):
+        return None
+
+    job_id = str(job.get("jobId") or "").strip()
+    if not job_id:
+        return None
+
+    state_file = DATA_ROOT / "projects" / "dressup-simulator" / "render_jobs" / "anomaly_issue_reported.json"
+    reported: dict[str, Any] = read_json(state_file) or {}
+    reported_jobs = reported.get("reportedJobIds") if isinstance(reported.get("reportedJobIds"), list) else []
+    if job_id in reported_jobs:
+        return {"skipped": "already_reported", "jobId": job_id}
+
+    repo = os.environ.get("AGENTOS_TRYON_ISSUE_REPO", "alston-personal/agentmanager").strip()
+    issue_number = os.environ.get("AGENTOS_TRYON_ISSUE_NUMBER", "2497").strip()
+    output = job.get("output") if isinstance(job.get("output"), dict) else {}
+    warnings = output.get("warnings") if isinstance(output.get("warnings"), list) else []
+    warning_lines = [
+        f"- `{w.get('layer')}` / `{w.get('code')}`: {str(w.get('message') or '')[:300]}"
+        for w in warnings[:8]
+        if isinstance(w, dict)
+    ]
+    error_obj = job.get("error") if isinstance(job.get("error"), dict) else None
+    body_lines = [
+        f"### 自動回報：澪試穿生成異常 (`{job_id}`)",
+        f"- **時間 (UTC)**：`{utc_now()}`",
+        f"- **狀態**：`{job.get('status')}`",
+        f"- **已渲染圖層**：`{output.get('renderedLayers') or []}`",
+        f"- **未完成圖層**：`{output.get('pendingLayers') or []}`",
+    ]
+    if error_obj:
+        body_lines.append(f"- **錯誤**：`{error_obj.get('code')}` — {str(error_obj.get('message') or '')[:400]}")
+    if warning_lines:
+        body_lines.append("- **警告明細**：")
+        body_lines.extend(warning_lines)
+    body = "\n".join(body_lines)
+
+    try:
+        if issue_number:
+            cmd = ["gh", "issue", "comment", issue_number, "--repo", repo, "--body", body]
+        else:
+            cmd = [
+                "gh", "issue", "create", "--repo", repo,
+                "--title", "[Mio Wardrobe] 試穿生成異常自動回報",
+                "--body", body,
+            ]
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=20, check=False)
+        if proc.returncode != 0:
+            return {"error": (proc.stderr or proc.stdout).strip()[:300]}
+        reported_jobs = (reported_jobs + [job_id])[-200:]
+        reported["reportedJobIds"] = reported_jobs
+        reported["lastUpdatedAt"] = utc_now()
+        atomic_write(state_file, reported)
+        return {"reported": True, "jobId": job_id, "url": proc.stdout.strip()}
+    except Exception as exc:
+        return {"error": f"{type(exc).__name__}: {exc}"[:300]}
 
 
 def mark_failed(path: Path, job: dict[str, Any], exc: Exception) -> None:
@@ -1140,8 +1328,10 @@ def mark_failed(path: Path, job: dict[str, Any], exc: Exception) -> None:
         "code": "renderer_failed",
         "message": f"{type(exc).__name__}: {exc}"[:1000],
     }
+    _settle_job_billing(job)
     atomic_write(path, job)
     update_current(job)
+    report_tryon_anomaly_to_github(job)
 
 
 def next_job() -> tuple[Path, dict[str, Any]] | None:

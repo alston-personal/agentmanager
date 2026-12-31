@@ -183,6 +183,17 @@ python3 scripts/documentation_reality_guard.py --staged
 After pushing changes, report the remote/branch and latest commit hash.
 
 
+## Slash Command Resolution Gate (聖諭指令強制查表律)
+
+凡使用者輸入任何 `/<command>`（例如 `/status-diff`、`/project-diff`、`/status`、`/report` 等）：
+
+1. **嚴禁憑字面猜測或即興拼湊輸出**。
+2. 必須先依序查表：
+   - `.agentos/commands/<command>.json`（優先讀取 `runner` 欄位並直接執行對應官方腳本，不得自行替換實作）；
+   - `.agent/workflows/<command>.md`（依既有 workflow 步驟執行）。
+3. 若兩處皆查無定義，必須明確告知使用者「查無此註冊指令」並詢問意圖，嚴禁自行腦補替代結果。
+
+
 ## Growth Proof ownership
 
 AgentOS has a fixed **Growth Auditor** responsibility. Executors perform work; the Closure Owner / Atlast keeps goals moving through execution -> acceptance -> close -> next work; the Growth Auditor independently evaluates whether accumulated validated experience caused later execution to improve.

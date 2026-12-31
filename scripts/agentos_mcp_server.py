@@ -11,6 +11,12 @@ The MCP process MUST use a scoped AgentOS client token, never the ONE root beare
 from __future__ import annotations
 
 import os
+import sys
+from pathlib import Path
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+_REPO_ROOT = str(Path(__file__).resolve().parent.parent)
+sys.path[:] = [_REPO_ROOT, *(p for p in sys.path if p not in (_SCRIPTS_DIR, _REPO_ROOT))]
 
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
