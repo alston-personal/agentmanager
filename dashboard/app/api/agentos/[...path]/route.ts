@@ -24,6 +24,8 @@ const ALLOWED: Record<string, Set<string>> = {
     "/v1/resolve",
     "/v1/tasks",
     "/v1/delegation/request",
+    "/v1/secrets/list",
+    "/v1/secrets/resolve",
   ]),
 };
 

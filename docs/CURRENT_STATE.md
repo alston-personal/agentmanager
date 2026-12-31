@@ -1,3 +1,9 @@
+## 2026-12-31 — Allowlist Secret Broker Routes in Realm Gateway (`dashboard/app/api/agentos/[...path]/route.ts`)
+
+- 於 Realm Gateway Proxy（`dashboard/app/api/agentos/[...path]/route.ts`）的 `ALLOWED.POST` 加入 `/v1/secrets/list` 與 `/v1/secrets/resolve`，讓已註冊 Thin Client 可經由標準 Gateway 存取受 Node Bearer Token 與 Fail-Closed 白名單控管的 Central Secret Broker。
+
+---
+
 ## 2026-12-31 — Fix Linux Venv OTA Silent Skip (`agent_core/controller_api.py`, `pyproject.toml`)
 
 - 修復 `agent_core/controller_api.py` 派發給 Linux Venv 節點的 OTA 升級指令：將 `pip install -q --upgrade` 改為 `pip install -q --force-reinstall --no-deps`，並將 `pyproject.toml` 版本號由 `0.3.0` 推進至 `0.3.1`，確保新舊中樞派發的 Linux Venv OTA 皆能自動觸發 `pip` 實際升級而不被靜默跳過。
