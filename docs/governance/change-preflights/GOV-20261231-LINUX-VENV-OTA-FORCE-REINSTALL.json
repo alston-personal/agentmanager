@@ -1,0 +1,44 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-20261231-LINUX-VENV-OTA-FORCE-REINSTALL",
+  "goal": "修復 Linux Venv 節點 OTA 升級時因 pyproject.toml 版本號不變（0.3.0）而被 pip install --upgrade 靜默跳過安裝、卻仍寫入 runtime-provenance.json 並回報 PASS 的缺陷。",
+  "risk_tier": "high",
+  "phase": "implementation",
+  "status": "in-progress",
+  "ready_for_implementation": true,
+  "review_status": "reviewed",
+  "scope_inventory": [
+    "agent_core/controller_api.py:680 Linux Venv OTA 派發腳本使用 pip install -q --upgrade git+...@<commit>。",
+    "實機回執 auto_ota_ea23a920526e_dqa03backup 證實 dqa03backup 回報 returncode=0 與 agentos_runtime_converge=PASS，但 venv 內實際仍停留在 2026-11-17 舊碼。"
+  ],
+  "existing_capabilities": [
+    "agent_core/controller_api.py 既有 Linux Venv OTA 派發與延遲重啟 agentos-thin-client.service 機制。"
+  ],
+  "authority_map": [
+    "僅由中樞 Controller 派發受簽章／節點認證之收斂腳本；保護分支合併保留明確人類授權。"
+  ],
+  "failure_modes": [
+    "若不加 --no-deps，--force-reinstall 可能重裝所有第三方依賴增加逾時風險；因此同時指定 --force-reinstall --no-deps 僅強制覆寫 agentos-runtime 本體。"
+  ],
+  "implementation_plan": [
+    "1. 將 agent_core/controller_api.py Linux Venv OTA 升級指令改為 pip install -q --force-reinstall --no-deps。",
+    "2. 同步更新 docs/CURRENT_STATE.md。"
+  ],
+  "verification_plan": [
+    "py_compile 語法檢查、systemic_engineering_preflight.py --base origin/main 與 documentation_reality_guard.py --base origin/main 全部 PASS。"
+  ],
+  "rollback_plan": [
+    "單行可逆變更，若發生異常直接 revert 該 commit 即可恢復原狀。"
+  ],
+  "unknowns": [
+    "若未來新增第三方套件依賴，需另行於 OTA 或安裝腳本同步依賴。"
+  ],
+  "reviewers": [
+    "Human Commander (Alston): confirmed Linux Venv OTA fix",
+    "Antigravity Engineering Review: verified root cause from dqa03backup receipt"
+  ],
+  "evidence_refs": [
+    "agent_core/controller_api.py",
+    "docs/CURRENT_STATE.md"
+  ]
+}
