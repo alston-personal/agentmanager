@@ -677,7 +677,7 @@ source_ref='SOURCE_REF'
 venv_py=Path.home()/'.local/share/AgentOS/venv/bin/python'
 if venv_py.is_file():
     subprocess.run(
-        [str(venv_py),'-m','pip','install','-q','--upgrade',f'git+https://github.com/alston-personal/agentmanager.git@{source_commit}'],
+        [str(venv_py),'-m','pip','install','-q','--force-reinstall','--no-deps',f'git+https://github.com/alston-personal/agentmanager.git@{source_commit}'],
         check=True,
         timeout=180,
     )

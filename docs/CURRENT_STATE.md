@@ -1,3 +1,9 @@
+## 2026-12-31 — Fix Linux Venv OTA Silent Skip (`agent_core/controller_api.py`)
+
+- 修復 `agent_core/controller_api.py` 派發給 Linux Venv 節點的 OTA 升級指令：將 `pip install -q --upgrade` 改為 `pip install -q --force-reinstall --no-deps`，避免當 `pyproject.toml` 版本號維持 `0.3.0` 時 `pip` 靜默跳過安裝（`Requirement already satisfied`）卻誤報 `agentos_runtime_converge=PASS`。
+
+---
+
 ## 2026-12-31 — Central Secret Broker（中樞集中密鑰授權與 Thin Client 記憶體派發）
 
 1. **Central Secret Broker (`agent_core/secret_broker.py`, `agent_core/realm_server.py`)**:
