@@ -187,7 +187,81 @@ def build_parser() -> argparse.ArgumentParser:
     p_dispatch = sub.add_parser('dispatch', help='dispatch task to another node via ONE runtime API')
     p_dispatch.add_argument('--target-node', required=True, help='target node ID')
     p_dispatch.add_argument('--task-file', type=Path, required=True, help='path to JSON file containing node-task')
+
+    p_secret = sub.add_parser('secret', help='fetch authorized secrets from Central ONE Secret Broker (in-memory only)')
+    secret_sub = p_secret.add_subparsers(dest='secret_command', required=True)
+    secret_sub.add_parser('list', help='list secret key names granted to this node')
+    p_sget = secret_sub.add_parser('get', help='fetch a single authorized secret value to stdout (no disk write)')
+    p_sget.add_argument('key', help='secret key name')
+    p_sexec = secret_sub.add_parser('exec', help='inject authorized secrets into subprocess env and execute command (no disk write)')
+    p_sexec.add_argument('--keys', nargs='*', default=None, help='optional subset of granted keys to inject (defaults to all granted keys)')
+    p_sexec.add_argument('cmd', nargs=argparse.REMAINDER, help='command to execute (prefix with --)')
     return parser
+
+
+def _post_one_json(config: ClientConfig, path: str, payload: dict[str, Any], timeout: float = 10.0) -> dict[str, Any]:
+    import urllib.error
+    import urllib.request
+
+    url = f"{config.one_url.rstrip('/')}{path}"
+    data = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+    headers = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+    }
+    if config.node_token:
+        headers['Authorization'] = f'Bearer {config.node_token}'
+    req = urllib.request.Request(url, data=data, headers=headers, method='POST')
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode('utf-8'))
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode('utf-8', errors='replace')
+        raise RuntimeError(f'HTTP {exc.code}: {body}') from exc
+
+
+def _run_secret_command(args: argparse.Namespace) -> int:
+    import subprocess
+
+    config = ClientConfig.load(args.config)
+    if args.secret_command == 'list':
+        resp = _post_one_json(config, '/v1/secrets/list', {'node_id': config.node_id})
+        for key in resp.get('granted_keys') or []:
+            print(key)
+        return 0
+
+    if args.secret_command == 'get':
+        resp = _post_one_json(
+            config,
+            '/v1/secrets/resolve',
+            {'node_id': config.node_id, 'keys': [args.key]},
+        )
+        secrets_map = resp.get('secrets') or {}
+        if args.key not in secrets_map:
+            print(f'error: secret not set on ONE: {args.key}', file=sys.stderr)
+            return 1
+        print(secrets_map[args.key])
+        return 0
+
+    if args.secret_command == 'exec':
+        cmd = list(args.cmd or [])
+        if cmd and cmd[0] == '--':
+            cmd = cmd[1:]
+        if not cmd:
+            print('error: secret exec requires a command after --', file=sys.stderr)
+            return 2
+        payload: dict[str, Any] = {'node_id': config.node_id}
+        if args.keys:
+            payload['keys'] = list(args.keys)
+        resp = _post_one_json(config, '/v1/secrets/resolve', payload)
+        secrets_map = resp.get('secrets') or {}
+        child_env = os.environ.copy()
+        for k, v in secrets_map.items():
+            child_env[str(k)] = str(v)
+        completed = subprocess.run(cmd, env=child_env, check=False)
+        return int(completed.returncode)
+
+    return 2
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -203,6 +277,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == 'atlas-hook':
         return _run_atlas_hook(args.config)
+
+    if args.command == 'secret':
+        try:
+            return _run_secret_command(args)
+        except Exception as exc:
+            print(f'error: {exc}', file=sys.stderr)
+            return 2
 
     policy = _load_policy(args.policy)
 
