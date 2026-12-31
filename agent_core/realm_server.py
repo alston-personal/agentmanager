@@ -1056,6 +1056,16 @@ class RealmRequestHandler(BaseHTTPRequestHandler):
         data_root = Path(env_root) if env_root else self.fabric.path.parent.parent
         return CrossNodeMeshStore(data_root)
 
+    def _secret_broker(self):
+        configured = getattr(self.server, 'secret_broker', None)
+        if configured is not None:
+            return configured
+        from agent_core.secret_broker import SecretBroker
+
+        env_root = os.environ.get('AGENT_DATA_ROOT')
+        data_root = Path(env_root) if env_root else self.fabric.path.parent.parent
+        return SecretBroker(data_root=data_root)
+
     def _authenticate_mesh_reader(self, query: dict[str, list[str]]) -> str:
         node_id = (query.get('caller_node_id') or query.get('auth_node_id') or [''])[0].strip()
         if node_id:
@@ -1385,6 +1395,29 @@ class RealmRequestHandler(BaseHTTPRequestHandler):
                 token = self._bearer()
                 receipt = self.fabric.record_receipt(body, token)
                 self._send(200, {'ok': True, 'receipt': receipt})
+                return
+            if parsed.path == '/v1/secrets/list':
+                body = self._json_body()
+                token = self._bearer()
+                node_id = str(body.get('node_id') or '').strip()
+                if not node_id:
+                    raise ValueError('node_id is required')
+                self.fabric.authenticate(node_id, token)
+                granted = self._secret_broker().list_granted_keys(node_id)
+                self._send(200, {'ok': True, 'node_id': node_id, 'granted_keys': granted})
+                return
+            if parsed.path == '/v1/secrets/resolve':
+                body = self._json_body()
+                token = self._bearer()
+                node_id = str(body.get('node_id') or '').strip()
+                if not node_id:
+                    raise ValueError('node_id is required')
+                self.fabric.authenticate(node_id, token)
+                raw_keys = body.get('keys')
+                if raw_keys is not None and not isinstance(raw_keys, list):
+                    raise ValueError('keys must be a list of strings')
+                result = self._secret_broker().resolve_secrets(node_id=node_id, keys=raw_keys)
+                self._send(200, {'ok': True, **result})
                 return
             if parsed.path in ('/v1/mesh/l1', '/v1/mesh/l2', '/v1/mesh/l3'):
                 body = self._json_body()

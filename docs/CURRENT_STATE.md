@@ -1,3 +1,16 @@
+## 2026-12-31 — Central Secret Broker（中樞集中密鑰授權與 Thin Client 記憶體派發）
+
+1. **Central Secret Broker (`agent_core/secret_broker.py`, `agent_core/realm_server.py`)**:
+   - 新增 `SecretBroker`：以 **Fail-Closed 白名單**（`$AGENT_DATA_ROOT/realm/secret_grants.json`）控管每個節點（`node_id`）可讀取的密鑰鍵名；所有請求皆寫入零明文稽核日誌（`$AGENT_DATA_ROOT/realm/secret_audit.jsonl`），中樞端統一透過 `agent_core.env_store.get_env` 讀取密鑰。
+   - 於 `RealmRequestHandler` 新增受 Node Bearer Token 驗證之端點：`POST /v1/secrets/list`（僅列授權鍵名）與 `POST /v1/secrets/resolve`（未授權鍵一律回傳 `403`）。
+2. **Admin Grant CLI & Thin Client In-Memory Consumer (`scripts/agentos_env.py`, `agentos_node/client_cli.py`)**:
+   - `scripts/agentos_env.py` 新增 `grant` / `revoke` / `grants` 子命令管理節點白名單。
+   - `agentos-client` 新增 `secret list`、`secret get <KEY>`、`secret exec [--keys ...] -- <cmd>`：向中樞取得授權密鑰並僅於記憶體注入子程序環境變數，不於邊緣節點落盤。
+3. **Verification (`tests/test_secret_broker.py`)**:
+   - 單元測試覆蓋 Fail-Closed 白名單、grant/revoke、零明文稽核日誌、Realm HTTP 認證與 403 攔截、以及 Thin Client `secret list`/`get`/`exec` 端到端流程。
+
+---
+
 ## 2026-12-21 — IF TV 6-Role Production Crew, Pipeline Skill & Google Flow Image-to-Video Runner
 
 1. **IF TV 10-Role Full Studio Crew & 3-Gate Shift-Left Pipeline Skill (`.agent/roles/instances/iftv_*.md`, `.agent/skills/iftv_production_pipeline/SKILL.md`)**:
