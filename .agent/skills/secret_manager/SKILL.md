@@ -1,65 +1,84 @@
 ---
 name: secret_manager
-description: 整合 GitHub Organization Secrets，實現自動化的密鑰管理與同步。
+description: AgentOS 統一環境變數與密鑰管理規範，統一透過 agent_core/env_store.py 與 scripts/agentos_env.py 進行安全查詢與原子寫入。
 ---
 
-# Secret Manager Skill
+# Secret Manager Skill（統一密鑰與 `.env` 治理）
 
-## 🎯 Purpose
+## 🎯 核心規範（Single Source of Truth）
 
-Enable the AI Agent to securely handle secrets across different environments. This skill supports a **Dual-Mode** architecture to ensure flexibility and security.
+依據 `AGENTS.md` 之 **Centralized `.env` / Secret Governance** 規範，所有 AgentOS 模組、子專案與跨節點維運腳本，**嚴禁**直接 `open()`、`cat`、`echo` 或硬編路徑存取 `.env` 或任何密鑰檔。
 
-1.  **🔒 Bitwarden Mode (Enterprise)**: Highly secure, zero-trace on local disk.
-2.  **📄 Local Mode (Standard)**: Uses standard `.env` files for environments without Bitwarden.
+所有環境變數與密鑰查詢／寫入必須統一透過以下介面：
+- **Python 模組**：`agent_core/env_store.py`（`get_env` / `get_env_many` / `set_env` / `delete_env` / `list_env_keys`）
+- **跨語言 / Shell CLI**：`scripts/agentos_env.py`
 
----
+### 預設搜尋優先序
+1. 程序環境變數（`os.environ`）
+2. 專案根目錄 `.env`（由 `AGENT_PROJECT_ROOT` 或 repo 根目錄決定）
+3. 使用者家目錄 `~/.agentos.secrets`
 
-## 🚀 Modes of Operation
-
-### 1. **Bitwarden Mode (Preferred)**
-Secrets are fetched on-the-fly from a self-hosted or cloud Bitwarden instance.
-- **Backend**: `SECRET_BACKEND=bitwarden` in main `.env`.
-- **Requirements**: `bw` CLI installed and `BW_SESSION` exported.
-- **Workflow**:
-  ```bash
-  export BW_SESSION=$(bw unlock --raw)
-  # Agent then uses BW to fetch and inject into temporary project environments.
-  ```
-
-### 2. **Local Mode (Fallback)**
-Secrets are stored in a central, Git-ignored folder within the data layer.
-- **Backend**: `SECRET_BACKEND=local` in main `.env`.
-- **Storage**: `/home/ubuntu/agent-data/secrets/<project-name>.env`
-- **Workflow**: Agent reads from the central data-layer and links/copies to the project's logic-layer.
+所有寫入皆為**原子寫入（Atomic Write）**並自動設定 `0600` 檔案權限。
 
 ---
 
-## 📋 Core Workflows
+## 🚀 標準操作指令（CLI）
 
-### `/setup` (Initialization)
-Determines the backend and initializes the necessary files.
-- **Bitwarden**: Prompts for server URL and login.
-- **Local**: Prompts for key-value pairs to store in the central data-layer.
+### 1. 安全寫入密鑰（強烈推薦使用 `--prompt`）
+使用 `--prompt` 進行互動式輸入，**不會回顯明文、不會留在 shell history、也不會進入對話紀錄**：
 
-### `/inject-secrets` (Deployment/Runtime)
-Injects the necessary secrets into the current workspace.
-1.  Check `SECRET_BACKEND`.
-2.  If **Bitwarden**: Fetch item matching project name and generate `.env`.
-3.  If **Local**: Copy/Link from `agent-data/secrets/` to workspace `.env`.
+```bash
+python3 scripts/agentos_env.py set TESTRAIL_USERNAME --prompt
+python3 scripts/agentos_env.py set TESTRAIL_API_KEY --prompt
+```
+
+### 2. 查詢已設定的鍵名（不顯示明文值）
+```bash
+python3 scripts/agentos_env.py list
+```
+
+### 3. 腳本／工具讀取密鑰
+```bash
+python3 scripts/agentos_env.py get TESTRAIL_USERNAME
+python3 scripts/agentos_env.py get-many TESTRAIL_USERNAME TESTRAIL_API_KEY --json
+```
+
+### 4. 移除密鑰
+```bash
+python3 scripts/agentos_env.py delete TESTRAIL_API_KEY
+```
+
+### 5. 指定特定 `.env` 檔案（選用）
+```bash
+python3 scripts/agentos_env.py --env-file ~/.agentos.secrets list
+```
 
 ---
 
-## 🔧 Automation Tools
+## 🐍 Python 程式呼叫方式
 
-| Tool | Description |
-| :--- | :--- |
-| `get_secret.py` | Unified script that abstracts the backend logic. |
-| `env_to_bw.py` | Migration tool to move `.env` files to Bitwarden items. |
+```python
+from agent_core.env_store import get_env, get_env_many, set_env
+
+username = get_env("TESTRAIL_USERNAME")
+secrets = get_env_many(["TESTRAIL_USERNAME", "TESTRAIL_API_KEY"])
+```
 
 ---
 
-## ⚠️ Security Protocols
+## ⚠️ 安全鐵律（Zero-Leak Policy）
 
-1.  **Zero-Leak Policy**: Never print plain-text secrets in terminal logs or conversation history.
-2.  **Volatile Memory**: In Bitwarden mode, `.env` files should be temporary and wiped after use if possible (or at least strictly `.gitignore`d).
-3.  **No Hardcoding**: Tokens must be loaded via shell variables or temporary files, never hardcoded in scripts.
+1. **嚴禁印出明文密鑰**：絕對禁止執行 `cat .env`、`cat ~/.agentos.secrets` 或 `cat .../secrets/*.env` 將明文金鑰輸出到終端或對話紀錄。確認是否存在時，一律使用 `python3 scripts/agentos_env.py list`。
+2. **嚴禁在對話中索取明文金鑰**：不要要求使用者把密碼或 API Key 直接貼在聊天視窗中；應引導使用者在本機終端執行 `python3 scripts/agentos_env.py set <KEY> --prompt`。
+3. **禁止硬編路徑與密鑰**：不可寫死 `/home/ubuntu/...` 或 `/home/<user>/...` 路徑，也不可將 Token 硬編在程式碼或腳本內。
+
+---
+
+## ⛔ 已棄用（DEPRECATED）的舊作法
+
+以下舊機制**已停止使用**，請勿再採用：
+- ❌ `SECRET_BACKEND=local` 與 `/home/ubuntu/agent-data/secrets/<project-name>.env`
+- ❌ `.agent/skills/secret_manager/scripts/get_secret.py` 與 `edit_secret.py`
+- ❌ 手動 `echo 'KEY=...' > ...` 搭配 `head` / `tail` / `cut` 讀取密鑰
+
+> 若所在節點找不到 `scripts/agentos_env.py`，代表該節點的 AgentOS 倉庫版本落後，請先同步（`git pull`）至最新 `main` 分支，切勿退回舊作法。
