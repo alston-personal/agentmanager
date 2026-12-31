@@ -1,6 +1,6 @@
-## 2026-12-31 — Fix Linux Venv OTA Silent Skip (`agent_core/controller_api.py`)
+## 2026-12-31 — Fix Linux Venv OTA Silent Skip (`agent_core/controller_api.py`, `pyproject.toml`)
 
-- 修復 `agent_core/controller_api.py` 派發給 Linux Venv 節點的 OTA 升級指令：將 `pip install -q --upgrade` 改為 `pip install -q --force-reinstall --no-deps`，避免當 `pyproject.toml` 版本號維持 `0.3.0` 時 `pip` 靜默跳過安裝（`Requirement already satisfied`）卻誤報 `agentos_runtime_converge=PASS`。
+- 修復 `agent_core/controller_api.py` 派發給 Linux Venv 節點的 OTA 升級指令：將 `pip install -q --upgrade` 改為 `pip install -q --force-reinstall --no-deps`，並將 `pyproject.toml` 版本號由 `0.3.0` 推進至 `0.3.1`，確保新舊中樞派發的 Linux Venv OTA 皆能自動觸發 `pip` 實際升級而不被靜默跳過。
 
 ---
 
