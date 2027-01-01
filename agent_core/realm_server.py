@@ -1511,8 +1511,10 @@ class RealmRequestHandler(BaseHTTPRequestHandler):
                 })
                 return
             # Compatibility fence: preserve the live-accepted #64 transport contract.
-            # Privileged runtime/controller surfaces below remain separately authenticated.
+            # Dispatch can queue privileged node actions, so it requires the same
+            # controller credential as every other /v1/controller/* surface.
             if parsed.path == '/v1/controller/dispatch':
+                self._authorize_controller()
                 body = self._json_body()
                 result = LegacyControllerService(self.fabric, code_resume_probe=self.server.code_resume_probe).dispatch(body)
                 self._send(200, result)
