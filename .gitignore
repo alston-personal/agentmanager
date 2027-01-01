@@ -39,6 +39,11 @@ temp_cc/
 *.tmp
 *.log
 .secrets/
+*.key
+*.pem
+id_rsa*
+id_ed25519*
+credentials*.json
 
 # Backups and Local State
 .agent/backups/
