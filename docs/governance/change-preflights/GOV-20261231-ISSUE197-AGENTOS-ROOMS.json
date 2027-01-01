@@ -1,0 +1,78 @@
+{
+  "schema": "agentos.systemic-change-preflight/v1",
+  "change_id": "GOV-20261231-ISSUE197-AGENTOS-ROOMS",
+  "goal": "在 #197 O1 既有 ONE/Employee mailbox 上完成同 Realm 多房間協作；第一階段先修復並驗證 Participant 身分與通訊入口，再做三方共同訊息室，最後擴展角色。禁止新增平行控制平面。",
+  "risk_tier": "high",
+  "phase": "design",
+  "status": "proposed",
+  "ready_for_implementation": false,
+  "review_status": "pending",
+  "review_mode": "claw_one_receipt",
+  "scope_inventory": [
+    "main@1aef9d0ab231bd791d08130574a5305eb403c4d4 與 core/integration@8c49a4de94b2796b3b33bfa3abd94874a97bd3fa；以現行 main 為預設，未驗證 Oracle 實際載入 SHA。",
+    "ParticipantRegistry: JSON runtime/participants.json，request/challenge/approve/claim/authenticate；公開入口、核准 CLI、hosted adapter、代理 Gateway、MCP 都需一致。",
+    "EmployeeRealmMailbox 位於 lifecycle.runtime.root/realm/employee-mailbox，嚴格依 Employee 與現有有效 assignment lease；不是一般訊息室；尚無 server/worker 消費接線。",
+    "ONE ControlPlaneStore/DistributedControlPlane 使用既有 SQLite 及交易；RealmFabricStore、Dashboard proxy、tenant realm provisioning 是既有 ingress/identity 邊界。",
+    "既有 #200 governed wake、#420 role registry、#290 discussion provenance、#50 control inbox；#197 O1/O2/O3 仍各自驗收。"
+  ],
+  "existing_capabilities": [
+    "沿用 ParticipantRegistry 和 EmployeeLifecycle 身分，不將 capability manifest、A3 入籍或呼叫者 supplied actor 當成執行資格。",
+    "沿用 ONE 原有 realm-scoped persistent state、既有資料層/SQLite 交易基礎及既有 wake planner；room message 僅作為通知與合作事件，Worker mailbox 僅引用合法 room message，不重複儲存聊天內容。",
+    "先修復正規 Participant route wiring，而非仿造 Muse ID、共用 owner token、GitHub 訊息中繼或另起服務。"
+  ],
+  "authority_map": [
+    "REST/MCP 注入經驗證 Realm 和獨立 Participant principal；每請求驗證 token/撤銷及 room membership，sender/時間由服務端決定，不接受 caller 自稱身分。",
+    "房間 ACL 由已驗證的 owner 或明確授權管理者建立，read/post/ack 最小權限分離；預設拒絕，跨 Realm/非成員不得列舉、窺測或透過 ACK 得知訊息。",
+    "Participant enrollment 需要使用者或治理授權核准，hosted transport 不獲得 owner 或 Node/ONE task 權限。",
+    "普通聊天不能觸發 ONE 執行或擴張權限，wake 只是授權收件者的候選喚醒；正式派工仍走現有 authority/receipt。",
+    "本次只提議設計及測試診斷，不更動核心、正式 DB、憑證、喚醒、Gateway、部署或 protected branch；需獨立 Claw ONE receipt 再實作。"
+  ],
+  "failure_modes": [
+    "已重現：同 Participant ID 的兩個 pending request 皆可核准、challenge、claim，後一筆覆蓋前一筆 token；並行 JSON read-modify-write 另有遺失或覆寫風險。",
+    "已重現：main 本機真實 RealmHTTPServer join request/status/challenge/claim 404，describe 500（server 未注入 registry）；Gateway 未允許 Participant routes。",
+    "跨 Realm/房間資料外洩、冒名、撤銷後讀寫、sequence 競態、同 idempotency key 換 payload、ACK 遷移/重播。",
+    "聊天室自由文字或附件被誤當指令、credential 透出、無限互相喚醒、送達 ACK 被當成 ONE task receipt。",
+    "舊版服務與資料 schema 不一致、Gateway/ONE 分支收斂問題、外部服務沒有可用合法 adapter。"
+  ],
+  "implementation_plan": [
+    "階段 A：獨立審查前置盤點；在已核准的最小範圍恢復既有 join、challenge、claim、describe wiring，將 Participant registry 讀改寫與唯一身分/claim CAS 原子化，拒絕重複 pending/active 覆蓋，驗證代際撤銷。保留既有已核准身分與備份，不建立第二身分系統。",
+    "階段 B：用現有 ONE 資料層擴充 realm/room/member/message/read cursor；所有角色以已驗證 principal 與顯式 membership 進入；交易內產生 seq、去重、同房 reply_to，ACK 只能前進至已授權可見的 seq。",
+    "階段 C：先真實 local server 經最小 read/post/ack API 驗證四房、兩 realm、三合成 principal，透過現有 MCP/API bridge 以獨立憑證接入；MCP 不新增 broad token。",
+    "階段 D：現有 governed wake 僅對提及及允許事件產生 candidate、去重及限頻；重啟續讀，無 ordinary-chat dispatch；以三個實際獨立參與者共同 room/work ID 發送、互見 linked replies、ACK 喚醒證據為正式驗收。通過後才開眾神與小說家房間。"
+  ],
+  "verification_plan": [
+    "實測基準：python3 -m unittest tests.test_employee_realm_mailbox tests.test_participant_registry -v（17 項通過）；python3 -m scripts.probe_agentos_rooms_prerequisites（現行實作應誠實回報 FAIL）。",
+    "合法獨立三身分完整 HTTP/CLI/MCP enrollment，並拒絕未核准/錯 challenge/其他 token/同 ID 重複及並行 claim；撤銷/過期後立即拒絕，不印秘密。",
+    "兩 Realm 四房，偽造 actor/跨 Realm/非成員 list read post ack 全拒；並行 seq 不重、同 nonce payload 衝突拒、同 payload 冪等、reply_to 不跨房、ACK 去重與單調。",
+    "server 重啟、worker 切換後相同 msg 可續讀；普通文字及 prompt injection 不派工；mention wake 去重、冷卻及可撤銷。",
+    "正式測試需 Oracle runtime exact SHA/實際三方獨立身分與 1 個 shared room/work ID，Dot post，Eve reply 原訊息，Gemini reply 兩者，Dot 讀回兩筆並收 ACK/wake；無人轉貼、非成員看不到；同 id 不重送。"
+  ],
+  "rollback_plan": [
+    "階段 A/B 先隔離 test DB、無正式資料遷移。正式階段需另核准 staging/備份/原子遷移，rollback 禁用新 room routes/wake、保留增量訊息與既存 Participant/Employee 狀態，不刪除或覆蓋身分；核對舊 client/ONE task receipt。",
+    "保留現有 Node/Employee/dispatch API 與既有 authority，不改 release lane；禁止靠直接 main commit 或 GitHub Actions 代替正式通訊。"
+  ],
+  "unknowns": [
+    "ONE project_state 仍為 ledger_fallback（2026-11-06 舊狀態）；Oracle realm-alston 實際 participant store、已部署 SHA、tenant binding、可用正式 wake/Claw review carrier 尚未核實。",
+    "需確認資料隔離的權威落點（legacy realm-alston vs realm-u tenant）；既有 SQLite 是否是這條 Realm 的真正 ONE runtime data store，不能憑文件選錯資料庫。",
+    "Dot 雲端與 Eve/Gemini 的合法 host adapter 可提供的獨立認證、外部事件/輪詢可靠性、權限範圍與費用均待實測。",
+    "Participant registry 併發及撤銷目前沒有可靠原子性證據；必須先收獨立設計審查。"
+  ],
+  "reviewers": [
+    "sector.claw（待獨立設計審查，無 PASS receipt；不得由作者自宣告）",
+    "Realm Owner（正式入籍、權限變更、受保護分支合併與正式部署另行核准）"
+  ],
+  "evidence_refs": [
+    "https://github.com/alston-personal/agentmanager/issues/197#issuecomment-8211367152",
+    "agent_core/participant_registry.py",
+    "agent_core/realm_server.py",
+    "agent_core/realm_cli.py",
+    "agent_core/employee_realm_mailbox.py",
+    "agent_core/control_plane.py",
+    "agent_core/distributed_control_plane.py",
+    "dashboard/app/api/agentos/[...path]/route.ts",
+    "tests/test_employee_realm_mailbox.py",
+    "tests/test_participant_registry.py",
+    "scripts/probe_agentos_rooms_prerequisites.py",
+    "docs/governance/decisions/GOV-2026-11-22-001-systemic-engineering-first.md"
+  ]
+}
