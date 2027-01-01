@@ -138,7 +138,7 @@ class TestControllerService(ControllerFixture):
 class TestControllerEndpoint(ControllerFixture):
     def setUp(self):
         super().setUp()
-        self.server = RealmHTTPServer(('127.0.0.1', 0), self.fabric)
+        self.server = RealmHTTPServer(('127.0.0.1', 0), self.fabric, controller_token='test-controller-token')
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self.base_url = f'http://127.0.0.1:{self.server.server_address[1]}'
@@ -153,7 +153,7 @@ class TestControllerEndpoint(ControllerFixture):
         req = request.Request(
             self.base_url + '/v1/controller/dispatch',
             data=json.dumps({'schema': 'agentos.controller-dispatch/v0.1', 'node_id': 'vopc5750', 'action': 'agent.surface.inspect'}).encode('utf-8'),
-            headers={'Content-Type': 'application/json'},
+            headers={'Content-Type': 'application/json', 'Authorization': 'Bearer test-controller-token'},
             method='POST',
         )
         try:
