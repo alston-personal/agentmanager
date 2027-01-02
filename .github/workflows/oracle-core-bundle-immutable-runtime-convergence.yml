@@ -51,7 +51,7 @@ jobs:
       DEPLOY_USER: ${{ secrets.AGENTOS_DEPLOY_USER || secrets.N8N_DEPLOY_USER }}
       DEPLOY_PORT: ${{ secrets.AGENTOS_DEPLOY_SSH_PORT || secrets.N8N_DEPLOY_SSH_PORT }}
     steps:
-      - uses: webfactory/ssh-agent@v0.9.0
+      - uses: webfactory/ssh-agent@v0.10.0
         with:
           ssh-private-key: ${{ secrets.AGENTOS_DEPLOY_SSH_KEY || secrets.N8N_DEPLOY_SSH_KEY }}
       - name: Verify live Teams unit can be safely migrated without a rewrite
@@ -144,7 +144,7 @@ jobs:
           test "${GITHUB_REF_NAME}" = main
           test "${GITHUB_REF_TYPE}" = branch
           test "${GITHUB_SHA}" = "${EXPECTED_MAIN_SHA}"
-      - uses: webfactory/ssh-agent@v0.9.0
+      - uses: webfactory/ssh-agent@v0.10.0
         with:
           ssh-private-key: ${{ secrets.AGENTOS_DEPLOY_SSH_KEY || secrets.N8N_DEPLOY_SSH_KEY }}
       - name: Apply source-pinned one-service Teams immutable repair
@@ -192,7 +192,7 @@ jobs:
           test "${GITHUB_REF_NAME}" = main
           test "${GITHUB_REF_TYPE}" = branch
           test "${GITHUB_SHA}" = "${EXPECTED_MAIN_SHA}"
-      - uses: webfactory/ssh-agent@v0.9.0
+      - uses: webfactory/ssh-agent@v0.10.0
         with:
           ssh-private-key: ${{ secrets.AGENTOS_DEPLOY_SSH_KEY || secrets.N8N_DEPLOY_SSH_KEY }}
 
