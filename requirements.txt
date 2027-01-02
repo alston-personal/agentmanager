@@ -10,7 +10,7 @@ watchdog>=6.0.0
 python-telegram-bot>=20.0
 
 # --- Creative & Image Generation (Tarot) ---
-Pillow>=11.0.0
+Pillow>=12.3.0
 
 # --- Advanced & Tools ---
 pyyaml_env_tag>=1.1
