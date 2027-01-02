@@ -126,7 +126,7 @@ jobs:
           fi
 
       - name: Checkout workflow source for validation
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Validate bounded recovery carrier
         shell: bash
@@ -169,7 +169,7 @@ jobs:
           github.head_ref == 'diag/oracle-core-safe-dirty-recovery-trigger' &&
           github.actor == 'alstonhuang' &&
           github.event.pull_request.title == 'trigger: recover Oracle Core known Git dirty checkout'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.base.sha }}
 

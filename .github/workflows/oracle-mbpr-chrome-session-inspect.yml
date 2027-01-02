@@ -11,7 +11,7 @@ jobs:
       AGENT_DATA_ROOT: ${{ github.workspace }}/.tmp-agent-data
       PYTHONPATH: ${{ github.workspace }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Inspect existing Chrome tabs on MBPR
         shell: bash
         run: |

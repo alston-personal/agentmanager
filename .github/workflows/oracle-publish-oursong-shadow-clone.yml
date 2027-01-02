@@ -16,7 +16,7 @@ jobs:
       IMAGE_URL: 'https://export-download.canva.com/aaeafa14-b9c1-452b-afb7-d20b965141d8/0/0001-3989580665096247899.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAQYCGKMUH5AO7UJ26%2F20260928%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20260928T043816Z&X-Amz-Expires=24595&X-Amz-Signature=b2b23e070bcb3f5acc52478ec8f0e78c8eed01638a5f7a1fa80353efc132ea82&X-Amz-SignedHeaders=host%3Bx-amz-expected-bucket-owner&response-expires=Mon%2C%2028%20Sep%202026%2011%3A28%3A11%20GMT'
       TEXT_B64: '5LiW55WM5LiK5pyA6YGZ6YGg55qE6Led6Zui77yMCuWwseaYr+m7g+WBieWTsuWIsOW6leWcqOWTquijoeOAggoK5b2x5YiG6Lqr5LmL6KGT5LiN5piv5b+N6KGT77yMCuaYr+ihjOeoi+ihqOOAggoK5pio5aSp5paw5Yqg5Z2h77yM5LuK5aSp5riF5pmo5Y+w5Y2X5a2U5buf44CCCuaIkemWi+Wni+aHt+eWkeacrOmrlOagueacrOS4jeWtmOWcqOOAgg=='
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Start governed SSH identity
         uses: webfactory/ssh-agent@v0.9.0
         with:

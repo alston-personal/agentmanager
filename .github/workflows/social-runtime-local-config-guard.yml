@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Run local provisioning unit tests
         run: python3 -m unittest -v tests.test_social_runtime_local_config
       - name: Verify committed files contain no generated runtime secret values

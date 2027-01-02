@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Compile deployment fence into Action Relay
@@ -58,7 +58,7 @@ jobs:
       AGENT_DATA_ROOT: /home/ubuntu/agent-data
       AGENTOS_REALM_FABRIC_LEASE_OWNER: agentos-core-mainline
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 

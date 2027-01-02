@@ -20,7 +20,7 @@ jobs:
       DEPLOY_SSH_PORT: ${{ secrets.AGENTOS_DEPLOY_SSH_PORT || secrets.N8N_DEPLOY_SSH_PORT }}
       POST_KEY: mio-post-20261002-wardrobe-choice
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Start SSH agent
         uses: webfactory/ssh-agent@v0.9.0

@@ -23,7 +23,7 @@ jobs:
     env:
       REPOSITORY_GROUP: ${{ inputs.repository_group }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Submit approved fixed repository provision action to ubuntu bootstrap control
         shell: bash
         run: |

@@ -16,7 +16,7 @@ jobs:
       TARGET_RUNTIME_COMMIT: e50e0fab411eb5c05e5aaa4f866e7282fcb04045
       LIVE_CORE_RELEASE: /home/ubuntu/.local/share/agentos/realm-fabric/releases/e50e0fab411eb5c05e5aaa4f866e7282fcb04045
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: feature/realm-node-fabric-readiness
           fetch-depth: 1

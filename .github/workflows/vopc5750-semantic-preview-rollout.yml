@@ -21,7 +21,7 @@ jobs:
       AGENT_DATA_ROOT: /home/ubuntu/agent-data
       PYTHONPATH: ${{ github.workspace }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Roll out through ONE and verify read-only preview
         run: python3 scripts/vopc5750_semantic_preview_rollout.py
       - name: Upload sanitized evidence

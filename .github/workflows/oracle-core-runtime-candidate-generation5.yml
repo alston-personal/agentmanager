@@ -20,7 +20,7 @@ jobs:
       LEASE_OWNER: agentos-core-mainline
       DEPLOY_CLIENT_ROOT: /tmp/agentos-main-deploy-client
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: feature/realm-node-fabric-readiness
           fetch-depth: 0
