@@ -69,7 +69,7 @@ jobs:
           echo "realm_effective_audit_source_commit=$GITHUB_SHA"
       - name: Preserve sanitized immutable-runtime audit as a short-lived artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: realm-effective-runtime-readonly
           path: ${{ runner.temp }}/realm-effective-audit.json

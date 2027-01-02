@@ -276,7 +276,7 @@ jobs:
 
       - name: Upload governed Core evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: agentos-core-evidence-${{ github.run_id }}
           path: /tmp/agentos-core-evidence

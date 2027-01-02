@@ -118,7 +118,7 @@ jobs:
 
       - name: Upload bounded reconciliation evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: content-social-runner-window-${{ github.run_id }}
           path: ${{ runner.temp }}/content-social-roundtrip.txt

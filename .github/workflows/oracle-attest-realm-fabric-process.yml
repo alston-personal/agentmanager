@@ -70,7 +70,7 @@ jobs:
           echo "realm_8780_redacted_attestation=PASS"
       - name: Save sanitized read-only attestation receipt
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: realm-8780-redacted-attestation
           path: realm-8780-attestation.json

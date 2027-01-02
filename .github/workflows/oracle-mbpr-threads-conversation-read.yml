@@ -53,7 +53,7 @@ jobs:
           raise SystemExit('threads conversation read timeout')
           PY
       - name: Upload private conversation artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: threads-conversation-read
           path: /tmp/threads-conversation-read.txt

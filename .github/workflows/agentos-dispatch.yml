@@ -113,7 +113,7 @@ jobs:
 
       - name: Upload bounded dispatch receipt
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: agentos-dispatch-${{ github.run_id }}
           path: ${{ runner.temp }}/agentos-dispatch-receipt.txt

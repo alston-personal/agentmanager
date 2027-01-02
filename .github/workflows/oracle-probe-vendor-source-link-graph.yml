@@ -99,7 +99,7 @@ jobs:
           }, ensure_ascii=False))
           PY
       - name: Upload sanitized graph probe
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vendor-source-link-graph-${{ github.run_id }}
           path: |

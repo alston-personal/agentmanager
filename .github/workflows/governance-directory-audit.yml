@@ -110,7 +110,7 @@ jobs:
 
       - name: Upload governance audit evidence
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: governance-directory-audit-${{ github.sha }}
           path: .agentos/evidence/governance-directory-audit.txt

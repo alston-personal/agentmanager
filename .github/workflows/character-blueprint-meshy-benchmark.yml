@@ -148,7 +148,7 @@ jobs:
 
       - name: Upload Meshy benchmark evidence
         if: steps.key.outputs.available == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: character-blueprint-benchmark-meshy-real-person-fullbody
           path: benchmark-artifacts/meshy/real-person-fullbody/
