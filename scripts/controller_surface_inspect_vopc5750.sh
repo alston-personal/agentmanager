@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 OUT=/tmp/agentos-controller-surface-inspect-vopc5750.json
+CONTROLLER_ENV="${AGENTOS_CONTROLLER_ENV:-$HOME/.config/agentos/controller.env}"
+# shellcheck disable=SC1090
+set -a; . "$CONTROLLER_ENV"; set +a
+test -n "${AGENTOS_CONTROLLER_TOKEN:-}" || { echo 'AGENTOS_CONTROLLER_TOKEN missing' >&2; exit 24; }
 code=$(curl -sS -o "$OUT" -w '%{http_code}' \
+  -H "Authorization: Bearer $AGENTOS_CONTROLLER_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"schema":"agentos.controller-dispatch/v0.1","node_id":"vopc5750","action":"agent.surface.inspect","payload":{}}' \
   http://127.0.0.1:8780/v1/controller/dispatch)
